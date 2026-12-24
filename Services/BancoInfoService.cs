@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Threading.Tasks;
 using System.Text.Json;
 using InvertirOnlineApp.Models;
 
@@ -14,24 +10,20 @@ public class BancoInfoService
         _httpClient = httpClient;
     }
 
+    /// <summary>Tasas de plazo fijo por banco. Si la API externa falla devuelve una lista vacía (antes rompía Mi Portafolio).</summary>
     public async Task<List<BancoInfo>> GetBancoInfoAsync()
     {
-        var response = await _httpClient.GetAsync("https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo");
-        response.EnsureSuccessStatusCode();
-        var jsonResponse = await response.Content.ReadAsStringAsync();
-        var bancos = new List<BancoInfo>();
-        bancos = JsonSerializer.Deserialize<List<BancoInfo>>(jsonResponse);
-
-        if (bancos != null)
+        try
         {
-            bancos = bancos.OrderByDescending(b => b.tnaClientes ?? 0).ToList();
+            var response = await _httpClient.GetAsync("https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo");
+            if (!response.IsSuccessStatusCode) return new List<BancoInfo>();
+            var bancos = JsonSerializer.Deserialize<List<BancoInfo>>(await response.Content.ReadAsStringAsync());
+            return bancos?.OrderByDescending(b => b.tnaClientes ?? 0).ToList() ?? new List<BancoInfo>();
         }
-        else
+        catch (Exception ex)
         {
-            Console.WriteLine("La deserialización devolvió un objeto nulo.");
+            Console.WriteLine($"No se pudieron obtener las tasas de los bancos: {ex.Message}");
+            return new List<BancoInfo>();
         }
-
-        return bancos!;
     }
-
 }

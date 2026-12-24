@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Threading.Tasks;
 using System.Text.Json;
 using InvertirOnlineApp.Models;
 
@@ -14,36 +10,36 @@ public class EconomiaService
         _httpClient = httpClient;
     }
 
+    /// <summary>Variables del BCRA. Si la API falla devuelve una lista vacía en lugar de romper la página.</summary>
     public async Task<List<VariableEconomica>> GetVariablesEconomicasAsync()
     {
-        var response = await _httpClient.GetAsync("https://api.bcra.gob.ar/estadisticas/v2.0/PrincipalesVariables");
-        response.EnsureSuccessStatusCode();
-        var jsonResponse = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<ApiResponse>(jsonResponse);
-
-        if (apiResponse == null)
+        try
         {
-            Console.WriteLine("La deserialización devolvió un objeto nulo.");
+            var response = await _httpClient.GetAsync("https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias");
+            if (!response.IsSuccessStatusCode) return new List<VariableEconomica>();
+            var apiResponse = JsonSerializer.Deserialize<ApiResponse>(await response.Content.ReadAsStringAsync());
+            return apiResponse?.results ?? new List<VariableEconomica>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"No se pudieron obtener las variables del BCRA: {ex.Message}");
             return new List<VariableEconomica>();
         }
-
-        return apiResponse.results;
     }
 
     public async Task<decimal?> GetRiesgoPaisAsync()
     {
-        var response = await _httpClient.GetAsync("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo");
-        response.EnsureSuccessStatusCode();
-        var jsonResponse = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<RiesgoPais>(jsonResponse);
-
-        if (apiResponse == null)
+        try
         {
-            Console.WriteLine("La deserialización devolvió un objeto nulo.");
+            var response = await _httpClient.GetAsync("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo");
+            if (!response.IsSuccessStatusCode) return null;
+            var apiResponse = JsonSerializer.Deserialize<RiesgoPais>(await response.Content.ReadAsStringAsync());
+            return apiResponse?.valor;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"No se pudo obtener el riesgo país: {ex.Message}");
             return null;
         }
-
-        return apiResponse.valor;
     }
-
 }

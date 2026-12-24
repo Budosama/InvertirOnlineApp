@@ -48,6 +48,7 @@ namespace InvertirOnlineApp.Pages
 
         public decimal CalcularPorcentajePlazoFijoCompuesto(int dias)
         {
+            if (!Tna.HasValue) return 0; // sin datos de bancos no hay contra qué comparar
             decimal? tasaDecimal = Tna / 100;
             decimal tiempoEnAnios = dias / 365.0m; 
             int n = 365;
@@ -90,25 +91,7 @@ namespace InvertirOnlineApp.Pages
             return gananciaNetaPrevia;
         }
 
-        public string ObtenerFechaVencimiento(string? leacap)
-        {            
-            if (leacap!.Length != 5)
-            {
-                throw new ArgumentException("Formato de LECAP no válido");
-            }
-            try
-            {
-                int dia = int.Parse(leacap.Substring(1, 2));
-                int anioBase = 2020; 
-                int anio = anioBase + int.Parse(leacap.Substring(4, 1));
-                string fechaVencimiento = $"LECAP-VTO-{dia:00}-01-{anio}";
-                return fechaVencimiento;
-            }
-            catch (Exception ex)
-            {
-                throw new ArgumentException("Error al procesar la fecha de vencimiento: " + ex.Message);
-            }
-        }
+        public string ObtenerFechaVencimiento(string? leacap) => InvertirOnlineApp.Services.LecapHelper.Slug(leacap);
 
         public async Task<IActionResult> OnGetCurrencyValues()
         {
@@ -127,24 +110,26 @@ namespace InvertirOnlineApp.Pages
             if(!(Bancos.Count > 0)){
                 Bancos = await _bancoInfoService.GetBancoInfoAsync();
                 if(!Tna.HasValue){
-                    Tna = (decimal?)Bancos.Max(b => b.tnaClientes) * 100;        
+                    Tna = Bancos.Count > 0 ? (decimal?)Bancos.Max(b => b.tnaClientes) * 100 : null;        
                 }         
             }
-            if(!(VariablesEconomicas.Count > 0)){
-                VariablesEconomicas = await _economiaService.GetVariablesEconomicasAsync();    
-                InflacionMensual = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 27)?.valor;
+            if (!(VariablesEconomicas.Count > 0))
+            {
+                VariablesEconomicas = await _economiaService.GetVariablesEconomicasAsync();
+                InflacionMensual = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 27)?.ultValorInformado;
                 InflacionDiaria = InflacionMensual / 30;
-                InflacionAnual = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 28)?.valor;
-                InflacionAnualEsperada = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 29)?.valor;
-            }            
+                InflacionAnual = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 28)?.ultValorInformado;
+                InflacionAnualEsperada = VariablesEconomicas.FirstOrDefault(ve => ve.idVariable == 29)?.ultValorInformado;
+            }
             if (Tna.HasValue && Tna.Value >= 0)
             {
                 TnaPorMesResult = Tna.Value / 12;
                 TnaPorDiaResult = TnaPorMesResult / 30;
             }
-            if(!RiesgoPais.HasValue){
-                RiesgoPais = await _economiaService.GetRiesgoPaisAsync();    
-            } 
+            if (!RiesgoPais.HasValue)
+            {
+                RiesgoPais = await _economiaService.GetRiesgoPaisAsync();
+            }
 
             return new JsonResult(new { btc = Btc, usd = Usd }); 
         }

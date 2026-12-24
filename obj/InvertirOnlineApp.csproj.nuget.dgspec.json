@@ -1,23 +1,23 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\Budo\\OneDrive\\Escritorio\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj": {}
+    "D:\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj": {}
   },
   "projects": {
-    "c:\\Users\\Budo\\OneDrive\\Escritorio\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj": {
+    "D:\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\Budo\\OneDrive\\Escritorio\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj",
+        "projectUniqueName": "D:\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj",
         "projectName": "InvertirOnlineApp",
-        "projectPath": "c:\\Users\\Budo\\OneDrive\\Escritorio\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj",
-        "packagesPath": "C:\\Users\\Budo\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\Budo\\OneDrive\\Escritorio\\Agus\\Proyectos\\InvertirOnlineApp\\obj\\",
+        "projectPath": "D:\\Agus\\Proyectos\\InvertirOnlineApp\\InvertirOnlineApp.csproj",
+        "packagesPath": "C:\\Users\\agusa\\.nuget\\packages\\",
+        "outputPath": "D:\\Agus\\Proyectos\\InvertirOnlineApp\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
         ],
         "configFilePaths": [
-          "C:\\Users\\Budo\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Users\\agusa\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
@@ -30,6 +30,7 @@
         },
         "frameworks": {
           "net8.0": {
+            "framework": "net8.0",
             "targetAlias": "net8.0",
             "projectReferences": {}
           }
@@ -44,20 +45,13 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
-        "SdkAnalysisLevel": "9.0.200"
+        "SdkAnalysisLevel": "11.0.100"
       },
       "frameworks": {
         "net8.0": {
+          "framework": "net8.0",
           "targetAlias": "net8.0",
           "dependencies": {
-            "Microsoft.Extensions.Http": {
-              "target": "Package",
-              "version": "[8.0.1, )"
-            },
-            "Newtonsoft.Json": {
-              "target": "Package",
-              "version": "[13.0.3, )"
-            },
             "RestSharp": {
               "target": "Package",
               "version": "[112.1.0, )"
@@ -86,7 +80,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.201/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
         }
       }
     }

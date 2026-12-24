@@ -4,9 +4,14 @@ using Microsoft.AspNetCore.Http;
 using RestSharp;
 using System.Threading.Tasks;
 using System.Text.Json;
+using InvertirOnlineApp.Services.Data;
 
 public class LoginModel : PageModel
 {
+    private readonly IWebHostEnvironment _env;
+
+    public LoginModel(IWebHostEnvironment env) => _env = env;
+
     [BindProperty]
     public string? Username { get; set; }
     
@@ -35,8 +40,8 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        // Login por defecto para pruebas
-        if (Username == "admin" && Password == "admin")
+        // Login de prueba: solo en desarrollo (en producción sería una puerta abierta)
+        if (_env.IsDevelopment() && Username == "admin" && Password == "admin")
         {
             var fakeToken = new TokenResponse
             {
@@ -64,8 +69,9 @@ public class LoginModel : PageModel
 
         if (response.IsSuccessful)
         {
-            Token = response.Content; // Aquí podés deserializar y obtener solo el access_token si querés
-            HttpContext.Session.SetString("AuthToken", Token!);
+            // Se guarda el JSON completo (incluye refresh_token) para poder renovar el token cada 15 minutos.
+            IolClient.StoreToken(HttpContext.Session, response.Content!);
+            HttpContext.Session.Remove("IsDemo");
             return RedirectToPage("/Home");
         }
         else
@@ -78,7 +84,7 @@ public class LoginModel : PageModel
 
     public IActionResult OnGetLogout()
     {
-        HttpContext.Session.Remove("AuthToken"); // Elimina el token de sesión
+        HttpContext.Session.Clear(); // Elimina el token y cualquier dato de la sesión
         return RedirectToPage("/Login"); // Redirige a la página de inicio de sesión
     }
 

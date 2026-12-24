@@ -1,0 +1,363 @@
+﻿@page
+@model InvertirOnlineApp.Pages.FundamentalAnalysisModel
+@using System.Text.Json
+@using InvertirOnlineApp.Models
+@using InvertirOnlineApp.Services.Data
+@{
+    var r = Model.Report;
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    string N(decimal? v, string f = "0.00") => v.HasValue ? v.Value.ToString(f, ar) : "–";
+    string P(decimal? v, string f = "0.0", bool signed = false) => v.HasValue ? (signed && v > 0 ? "+" : "") + v.Value.ToString(f, ar) + "%" : "–";
+    string Big(decimal? v) => !v.HasValue ? "–" : Math.Abs(v.Value) >= 1e12m ? (v.Value / 1e12m).ToString("0.00", ar) + " billones" :
+        Math.Abs(v.Value) >= 1e9m ? (v.Value / 1e9m).ToString("0.0", ar) + " mil M" : (v.Value / 1e6m).ToString("0", ar) + " M";
+    string Tone(int? s) => s switch { null => "muted", >= 70 => "good", >= 55 => "ok", >= 45 => "neutral", >= 35 => "warn", _ => "bad" };
+    // Color de una métrica: "good" si está del lado bueno del umbral, "bad" del malo.
+    string Hi(decimal? v, decimal good, decimal bad) => !v.HasValue ? "" : v >= good ? "good" : v < bad ? "bad" : "";
+    string Lo(decimal? v, decimal good, decimal bad) => !v.HasValue ? "" : v <= good ? "good" : v > bad ? "bad" : "";
+}
+
+<link rel="stylesheet" href="~/css/analysis.css" asp-append-version="true" />
+
+<div class="an">
+    <div class="an-head">
+        <div>
+            <h1>Análisis fundamental</h1>
+            <div class="sub">Calidad del negocio, valuación, crecimiento, deuda y retorno al accionista · Alpha Vantage hoy: @Model.QuotaUsed de @Model.QuotaLimit consultas</div>
+        </div>
+        <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
+            <input name="symbol" placeholder="Símbolo: MSFT, KO…" value="@Model.SelectedSymbol" autocomplete="off" />
+            <button type="submit">Analizar</button>
+            <select onchange="location.href = this.value ? '/FundamentalAnalysis?group=' + encodeURIComponent(this.value) : '/FundamentalAnalysis'">
+                <option value="" selected="@(Model.SelectedGroup == null && Model.SelectedSymbol == null)">Mi portafolio</option>
+                @foreach (var g in AssetCatalog.All.Where(a => a.HasFundamentals).Select(a => a.Group).Distinct())
+                {
+                    <option value="@g" selected="@(Model.SelectedGroup == g)">Explorar: @g</option>
+                }
+            </select>
+        </form>
+    </div>
+
+@if (r != null)
+{
+    if (r.Error != null)
+    {
+        <div class="an-error"><b>@r.Symbol:</b> @r.Error</div>
+        @if (Model.Technical?.Error == null && Model.Technical != null)
+        {
+            <p class="mt-3"><a href="/TecnicalAnalysis?symbol=@r.Symbol">Ver el análisis técnico de @r.Symbol →</a></p>
+        }
+    }
+    else
+    {
+        var t = Tone(r.Score);
+        if (r.Notice != null) { <div class="an-note">@r.Notice</div> }
+
+        <div class="an-card">
+            <div class="an-hero">
+                <div>
+                    <div class="name">@r.Name <span class="an-muted">@r.Symbol</span></div>
+                    <div class="meta">@r.Sector @(string.IsNullOrEmpty(r.Industry) ? "" : "· " + r.Industry) · valor de mercado @Big(r.MarketCap) @r.Currency</div>
+                    <div class="mt-2"><span class="price">@N(r.Price)</span> <span class="an-muted">@r.Currency</span></div>
+                    <div class="an-small an-muted">Datos al @r.AsOfUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")@(r.Stale ? " (guardados: no se pudo actualizar)" : "") · confianza del análisis @r.Confidence%</div>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="text-end">
+                        <div class="an-muted an-small">Negocio</div>
+                        <div><span class="an-badge @r.VerdictTone">@r.Verdict</span></div>
+                        @if (!string.IsNullOrEmpty(r.ValuationLabel))
+                        {
+                            <div class="an-muted an-small mt-2">Precio</div>
+                            <div class="fw-bold @(r.Upside >= 8 ? "t-good" : r.Upside <= -8 ? "t-bad" : "")">@r.ValuationLabel (@P(r.Upside, "0", true))</div>
+                        }
+                    </div>
+                    <div class="an-score" style="--v:@r.Score; --c:var(--@t)"><span class="t-@t">@r.Score</span><small>de 100</small></div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Decision != null)
+        {
+            var d = Model.Decision;
+            <div class="an-card an-decision" style="--c:var(--@d.Tone)">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <div>
+                        <div class="an-muted an-small">Veredicto combinado (fundamental + técnico)</div>
+                        <div class="action">@d.Action</div>
+                    </div>
+                    <a class="an-btn ghost align-self-center" href="/TecnicalAnalysis?symbol=@r.Symbol">Ver gráfico y niveles →</a>
+                </div>
+                <div class="mt-1">@d.Headline</div>
+                <ul>@foreach (var x in d.Reasons) { <li>@x</li> }</ul>
+                @if (d.IfHolding != null) { <div class="holding">💼 @d.IfHolding</div> }
+            </div>
+        }
+
+        <div class="an-grid">
+            <div class="an-card c5">
+                <h2>Puntaje por pilar <small>umbrales del sector @(r.Pillars.Count > 0 ? "" : "")</small></h2>
+                @foreach (var p in r.Pillars)
+                {
+                    var pt = Tone(p.Score);
+                    <div class="an-pillar" style="--c:var(--@pt)">
+                        <div class="lbl">@p.Name <small>@((int)(p.Weight * 100))% @(string.IsNullOrEmpty(p.Summary) ? "" : "· " + p.Summary)</small></div>
+                        <div class="bar"><i style="width:@(p.Score ?? 0)%"></i></div>
+                        <div class="val t-@pt">@(p.Score?.ToString() ?? "–")</div>
+                    </div>
+                }
+                @if (!r.HasStatements)
+                {
+                    <div class="an-small an-muted mt-2">Sin estados contables: faltan ROIC, flujo de fondos, deuda neta y la historia. Se completan al abrir la ficha cuando hay cupo de Alpha Vantage.</div>
+                }
+            </div>
+
+            <div class="an-card c7">
+                <h2>Valor razonable estimado</h2>
+                @if (r.FairValue.HasValue && r.Price.HasValue)
+                {
+                    var pts = r.FairValueMethods.Select(m => m.Value).Append(r.Price.Value).ToList();
+                    var lo = pts.Min() * 0.85m; var hi = pts.Max() * 1.15m;
+                    string Pos(decimal v) => ((v - lo) / (hi - lo) * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                    <div class="d-flex flex-wrap gap-4 align-items-baseline">
+                        <div><div class="an-muted an-small">Valor razonable (mediana)</div><div class="price">@N(r.FairValue)</div></div>
+                        <div><div class="an-muted an-small">Precio actual</div><div class="fw-bold fs-5">@N(r.Price)</div></div>
+                        <div><div class="an-muted an-small">Diferencia</div><div class="fw-bold fs-5 @(r.Upside >= 0 ? "t-good" : "t-bad")">@P(r.Upside, "0", true)</div></div>
+                        <div><div class="an-muted an-small">Comprar con margen de seguridad</div><div class="fw-bold fs-5">≤ @N(r.FairValue * 0.8m)</div></div>
+                    </div>
+                    <div class="an-range">
+                        <div class="track"></div>
+                        @{ var idx = 0; }
+                        @foreach (var m in r.FairValueMethods.OrderBy(x => x.Value))
+                        {
+                            <div class="mk @(idx++ % 2 == 1 ? "lo" : "")" style="left:@Pos(m.Value)%">@m.Name.Split(' ')[0] @N(m.Value, "0")</div>
+                        }
+                        <div class="mk now" style="left:@Pos(r.Price.Value)%">precio @N(r.Price, "0")</div>
+                    </div>
+                    <table class="an-levels mt-4">
+                        @foreach (var m in r.FairValueMethods)
+                        {
+                            <tr><td>@m.Name<div class="an-small an-muted">@m.Note</div></td><td>@N(m.Value)</td></tr>
+                        }
+                    </table>
+                    <div class="an-small an-muted mt-2">Son estimaciones con supuestos simples: sirven para saber si el precio es razonable, no como precio exacto. Si los métodos están muy separados, hay mucha incertidumbre.</div>
+                }
+                else
+                {
+                    <div class="an-muted">No alcanzan los datos para estimarlo (hace falta ganancia positiva, flujo de fondos libre o consenso de analistas).</div>
+                }
+            </div>
+        </div>
+
+        <div class="an-grid">
+            <div class="an-card c6">
+                <h2>A favor</h2>
+                @if (r.Positives.Count == 0) { <div class="an-muted">Nada destacable.</div> }
+                <ul class="an-list pos">@foreach (var x in r.Positives) { <li>@x</li> }</ul>
+            </div>
+            <div class="an-card c6">
+                <h2>En contra</h2>
+                @if (r.Negatives.Count == 0) { <div class="an-muted">Nada destacable.</div> }
+                <ul class="an-list neg">@foreach (var x in r.Negatives) { <li>@x</li> }</ul>
+            </div>
+        </div>
+
+        @if (r.History.Count >= 2)
+        {
+            <div class="an-card">
+                <h2>Últimos años <small>ventas, ganancia neta y flujo de fondos libre (@r.Currency)</small></h2>
+                <div style="height:260px"><canvas id="chHist"></canvas></div>
+            </div>
+        }
+
+        <div class="an-card">
+            <h2>Calidad <small>¿es un buen negocio?</small></h2>
+            <div class="an-metrics">
+                <div class="an-metric @Hi(r.Roe, 15, 8)"><div class="k">ROE</div><div class="v">@P(r.Roe)</div><div class="h">Ganancia sobre patrimonio. Bueno &gt; 15%</div></div>
+                <div class="an-metric @Hi(r.Roic, 15, 6)"><div class="k">ROIC</div><div class="v">@P(r.Roic)</div><div class="h">Retorno sobre todo el capital invertido. Crea valor si &gt; 10%</div></div>
+                <div class="an-metric @Hi(r.Roa, 8, 2)"><div class="k">ROA</div><div class="v">@P(r.Roa)</div><div class="h">Ganancia sobre activos</div></div>
+                <div class="an-metric @Hi(r.GrossMargin, 40, 20)"><div class="k">Margen bruto</div><div class="v">@P(r.GrossMargin)</div><div class="h">Alto = poder de precio</div></div>
+                <div class="an-metric @Hi(r.OperatingMargin, 15, 5)"><div class="k">Margen operativo</div><div class="v">@P(r.OperatingMargin)</div><div class="h">Lo que queda tras costos operativos</div></div>
+                <div class="an-metric @Hi(r.NetMargin, 10, 0)"><div class="k">Margen neto</div><div class="v">@P(r.NetMargin)</div><div class="h">Ganancia final por cada 100 de ventas</div></div>
+                <div class="an-metric @Hi(r.FcfMargin, 10, 0)"><div class="k">Margen de flujo libre</div><div class="v">@P(r.FcfMargin)</div><div class="h">Caja que queda tras invertir</div></div>
+            </div>
+        </div>
+
+        <div class="an-card">
+            <h2>Valuación <small>¿el precio es razonable? · referencia del sector: P/E ~@N(r.SectorPE, "0") @(r.SectorEvEbitda.HasValue ? "· EV/EBITDA ~" + N(r.SectorEvEbitda, "0") : "")</small></h2>
+            <div class="an-metrics">
+                <div class="an-metric @Lo(r.ForwardPE, r.SectorPE ?? 20, (r.SectorPE ?? 20) * 1.5m)"><div class="k">P/E esperado</div><div class="v">@N(r.ForwardPE, "0.0")</div><div class="h">Precio / ganancia del próximo año</div></div>
+                <div class="an-metric @Lo(r.TrailingPE, r.SectorPE ?? 20, (r.SectorPE ?? 20) * 1.5m)"><div class="k">P/E actual</div><div class="v">@N(r.TrailingPE, "0.0")</div><div class="h">Precio / ganancia de los últimos 12 meses</div></div>
+                <div class="an-metric @Lo(r.Peg, 1, 2.5m)"><div class="k">PEG</div><div class="v">@N(r.Peg, "0.00")</div><div class="h">P/E ajustado por crecimiento. &lt; 1 barato</div></div>
+                <div class="an-metric @Lo(r.EvToEbitda, r.SectorEvEbitda ?? 13, (r.SectorEvEbitda ?? 13) * 1.5m)"><div class="k">EV / EBITDA</div><div class="v">@N(r.EvToEbitda, "0.0")</div><div class="h">Valor de la empresa (con deuda) / EBITDA</div></div>
+                <div class="an-metric @Hi(r.FcfYield, 5, 2)"><div class="k">Rendimiento del flujo libre</div><div class="v">@P(r.FcfYield)</div><div class="h">Flujo libre / valor de mercado</div></div>
+                <div class="an-metric"><div class="k">Precio / ventas</div><div class="v">@N(r.PriceToSales, "0.0")</div><div class="h">Útil cuando todavía no gana plata</div></div>
+                <div class="an-metric"><div class="k">Precio / valor libro</div><div class="v">@N(r.PriceToBook, "0.0")</div><div class="h">Más relevante en bancos</div></div>
+            </div>
+        </div>
+
+        <div class="an-grid">
+            <div class="an-card c6">
+                <h2>Crecimiento</h2>
+                <div class="an-metrics">
+                    <div class="an-metric @Hi(r.RevenueGrowthQ, 8, 0)"><div class="k">Ventas (interanual)</div><div class="v">@P(r.RevenueGrowthQ, "0.0", true)</div><div class="h">Último trimestre vs. un año antes</div></div>
+                    <div class="an-metric @Hi(r.EpsGrowthQ, 10, 0)"><div class="k">Ganancia por acción</div><div class="v">@P(r.EpsGrowthQ, "0.0", true)</div><div class="h">Último trimestre interanual</div></div>
+                    <div class="an-metric @Hi(r.RevenueCagr3Y, 7, 0)"><div class="k">Ventas 3 años</div><div class="v">@P(r.RevenueCagr3Y, "0.0", true)</div><div class="h">Crecimiento anual compuesto</div></div>
+                    <div class="an-metric @Hi(r.NetIncomeCagr3Y, 7, 0)"><div class="k">Ganancia 3 años</div><div class="v">@P(r.NetIncomeCagr3Y, "0.0", true)</div><div class="h">Crecimiento anual compuesto</div></div>
+                </div>
+            </div>
+            <div class="an-card c6">
+                <h2>Salud financiera</h2>
+                <div class="an-metrics">
+                    <div class="an-metric @Lo(r.DebtToEquity, 0.5m, 2)"><div class="k">Deuda / patrimonio</div><div class="v">@N(r.DebtToEquity, "0.00")</div><div class="h">&lt; 1 cómodo</div></div>
+                    <div class="an-metric @(r.NetCash ? "good" : Lo(r.NetDebtToEbitda, 1, 3.5m))"><div class="k">Deuda neta / EBITDA</div><div class="v">@(r.NetCash ? "caja neta" : N(r.NetDebtToEbitda, "0.0"))</div><div class="h">Años de EBITDA para pagar la deuda</div></div>
+                    <div class="an-metric @Hi(r.CurrentRatio, 1.5m, 1)"><div class="k">Liquidez corriente</div><div class="v">@N(r.CurrentRatio, "0.00")</div><div class="h">Activo corriente / pasivo corriente</div></div>
+                    <div class="an-metric @Hi(r.InterestCoverage, 8, 3)"><div class="k">Cobertura de intereses</div><div class="v">@(r.InterestCoverage.HasValue ? N(r.InterestCoverage, "0.0") + "×" : "–")</div><div class="h">Ganancia operativa / intereses</div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="an-grid">
+            <div class="an-card c6">
+                <h2>Accionista</h2>
+                <div class="an-metrics">
+                    <div class="an-metric"><div class="k">Dividendo</div><div class="v">@P(r.DividendYield, "0.00")</div><div class="h">Rendimiento anual</div></div>
+                    <div class="an-metric @Lo(r.PayoutRatio, 60, 100)"><div class="k">Payout</div><div class="v">@P(r.PayoutRatio, "0")</div><div class="h">Parte de la ganancia que reparte</div></div>
+                    <div class="an-metric @Lo(r.ShareCountChange, -1, 3)"><div class="k">Acciones en circulación</div><div class="v">@P(r.ShareCountChange, "0.0", true)</div><div class="h">Baja = recompras · sube = dilución</div></div>
+                </div>
+            </div>
+            <div class="an-card c6">
+                <h2>Mercado y analistas</h2>
+                <div class="an-metrics">
+                    <div class="an-metric"><div class="k">Beta</div><div class="v">@N(r.Beta, "0.00")</div><div class="h">1 = se mueve como el mercado</div></div>
+                    <div class="an-metric"><div class="k">Rango 52 semanas</div><div class="v">@N(r.Low52, "0") – @N(r.High52, "0")</div><div class="h">Mínimo y máximo del año</div></div>
+                    <div class="an-metric @Hi(r.AnalystBullishPct, 60, 35)"><div class="k">Analistas</div><div class="v">@(r.AnalystCount > 0 ? P(r.AnalystBullishPct, "0") : "–")</div><div class="h">recomienda comprar (@r.AnalystCount analistas) · objetivo @N(r.AnalystTarget)</div></div>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(r.Description))
+        {
+            <details class="an-card"><summary>Qué hace la empresa</summary><p class="mt-2 mb-0 an-small">@r.Description</p></details>
+        }
+
+        <details class="an-card">
+            <summary>Cómo se calcula el puntaje</summary>
+            <div class="mt-2 an-small">
+                <p><b>Calidad (25%)</b>: ROE, ROIC, márgenes y si genera flujo de fondos libre de forma constante. Un buen negocio gana mucho sobre lo que invierte.</p>
+                <p><b>Valuación (25%)</b>: P/E contra lo normal en su sector, PEG, EV/EBITDA, rendimiento del flujo libre y distancia al valor razonable. Pagar caro una buena empresa puede ser una mala inversión.</p>
+                <p><b>Crecimiento (20%)</b>: ventas y ganancias, comparadas con lo esperable en su sector (tecnología ~15%, consumo ~6%, energía ~4%).</p>
+                <p><b>Salud financiera (20%)</b>: deuda contra patrimonio y contra EBITDA, liquidez y cobertura de intereses. En bancos y aseguradoras no aplica y se excluye.</p>
+                <p><b>Accionista (10%)</b>: dividendo sostenible y recompras de acciones (o dilución).</p>
+                <p class="mb-0"><b>Confianza</b> indica cuántos de los datos esperados estaban disponibles. Por debajo de 70%, tomá el puntaje con cautela. Las referencias de sector son aproximadas. Esto no es una recomendación de inversión.</p>
+            </div>
+        </details>
+    }
+}
+else
+{
+    <div class="an-card">
+        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count empresas · cada empresa nueva usa 1 de las @Model.QuotaLimit consultas diarias; lo ya consultado se guarda 24 h</small></h2>
+        @if (Model.ListSymbols.Count == 0)
+        {
+            <div class="an-muted">No hay empresas con balances para analizar en tu portafolio (los ETFs, cripto y acciones solo de BYMA no tienen). Buscá un símbolo arriba o elegí un grupo para explorar.</div>
+        }
+        else
+        {
+            <div id="progress" class="an-progress"></div>
+            <div class="an-table-wrap">
+                <table class="an-table" id="tbl">
+                    <thead>
+                        <tr>
+                            <th data-k="sym">Empresa</th>
+                            <th data-k="score">Puntaje</th>
+                            <th data-k="q">Calidad</th>
+                            <th data-k="v">Valuación</th>
+                            <th data-k="g">Crecim.</th>
+                            <th data-k="h">Salud</th>
+                            <th data-k="pe" class="num">P/E esp.</th>
+                            <th data-k="up" class="num">vs valor razonable</th>
+                            <th data-k="ver">Veredicto</th>
+                            <th data-k="pl" class="num">Tu resultado</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <div class="an-foot">En la tabla se usa el resumen de cada empresa. Al abrir una ficha se suman los estados contables (3 consultas, se guardan 30 días) y el puntaje gana precisión.</div>
+}
+</div>
+
+@section Scripts {
+    <script src="~/js/analysis.js" asp-append-version="true"></script>
+@if (r != null && r.History.Count >= 2)
+{
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const h = @Html.Raw(JsonSerializer.Serialize(r.History, json));
+            const scale = v => v === null ? null : v / 1e9;
+            new Chart(document.getElementById('chHist'), {
+                type: 'bar',
+                data: {
+                    labels: h.map(x => x.year),
+                    datasets: [
+                        { label: 'Ventas', data: h.map(x => scale(x.revenue)), backgroundColor: 'rgba(96,165,250,.75)', borderRadius: 4 },
+                        { label: 'Ganancia neta', data: h.map(x => scale(x.netIncome)), backgroundColor: 'rgba(52,211,153,.75)', borderRadius: 4 },
+                        { label: 'Flujo libre', data: h.map(x => scale(x.freeCashFlow)), backgroundColor: 'rgba(245,158,11,.75)', borderRadius: 4 },
+                    ],
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: '#8b97b3' } },
+                        tooltip: { callbacks: { label: c => `${c.dataset.label}: ${An.num(c.raw, 2)} mil M` } },
+                    },
+                    scales: {
+                        x: { ticks: { color: '#8b97b3' }, grid: { display: false } },
+                        y: { ticks: { color: '#8b97b3', callback: v => An.num(v, 0) + ' mil M' }, grid: { color: 'rgba(36,49,79,.6)' } },
+                    },
+                },
+            });
+        })();
+    </script>
+}
+@if (r == null && Model.ListSymbols.Count > 0)
+{
+    <script>
+        (function () {
+            const holdings = @Html.Raw(JsonSerializer.Serialize(Model.Holdings, json));
+            const tbl = document.getElementById('tbl');
+            An.sortable(tbl);
+            tbl.tBodies[0].addEventListener('click', e => {
+                const tr = e.target.closest('tr');
+                if (tr && tr.dataset.symbol) location.href = '/FundamentalAnalysis?symbol=' + encodeURIComponent(tr.dataset.symbol);
+            });
+            const { num, pct, signTone, esc, minibar } = An;
+            const pill = (r, name) => { const p = (r.pillars || []).find(x => x.name === name); return p ? p.score : null; };
+            An.loadRows({
+                symbols: @Html.Raw(JsonSerializer.Serialize(Model.ListSymbols)),
+                url: '/FundamentalAnalysis?handler=Row&symbol=',
+                tbody: tbl.tBodies[0],
+                progress: document.getElementById('progress'),
+                render: (data, s) => {
+                    const r = data.report;
+                    const h = holdings[s];
+                    const plCell = h ? `<td class="num t-${signTone(h.gananciaPct)}" data-v="${h.gananciaPct}">${pct(h.gananciaPct)}</td>` : '<td class="num t-muted" data-v="">–</td>';
+                    if (r.error) return `<td data-v="${esc(s)}"><span class="sym">${esc(s)}</span><div class="nm">${esc(r.name)}</div></td><td colspan="8" class="t-muted">${esc(r.error)}</td>${plCell}`;
+                    const cell = v => `<td data-v="${v ?? ''}">${minibar(v)}</td>`;
+                    return `
+                        <td data-v="${esc(s)}"><span class="sym">${esc(s)}</span><div class="nm">${esc(r.name)}</div></td>
+                        <td data-v="${r.score}">${minibar(r.score)}<div class="nm">confianza ${r.confidence}%</div></td>
+                        ${cell(pill(r, 'Calidad'))}${cell(pill(r, 'Valuación'))}${cell(pill(r, 'Crecimiento'))}${cell(pill(r, 'Salud financiera'))}
+                        <td class="num" data-v="${r.forwardPE ?? ''}">${num(r.forwardPE, 1)}<div class="nm">sector ~${num(r.sectorPE, 0)}</div></td>
+                        <td class="num t-${signTone(r.upside)}" data-v="${r.upside ?? ''}">${pct(r.upside, 0)}<div class="nm">${esc(r.valuationLabel)}</div></td>
+                        <td data-v="${r.score}"><span class="an-badge ${r.verdictTone}">${esc(r.verdict)}</span></td>
+                        ${plCell}`;
+                },
+            });
+        })();
+    </script>
+}
+}

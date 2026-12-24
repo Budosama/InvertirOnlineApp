@@ -1,0 +1,9 @@
+# Compilación
+bin/
+obj/
+.vs/
+*.user
+
+# Claves y datos locales (nunca subir)
+appsettings.Local.json
+App_Data/

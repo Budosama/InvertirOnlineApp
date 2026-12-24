@@ -12,7 +12,7 @@
     <header>
         <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow fixed-top mb-3">
             <div class="container">
-                <a class="navbar-brand" href="/Home">CapitalLoop</a>
+                <a class="navbar-brand text-nowrap" href="/Home">CapitalLoop</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
@@ -22,12 +22,12 @@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-page="/MiPortafolio">Mi Portafolio</a>
                         </li>
-                        <li class="nav-item">
+                     @*    <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-page="/Operaciones">Operaciones</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-page="/Cotizaciones">Cotizaciones</a>
-                        </li>
+                        </li> *@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-page="/TasasPlazosFijos">TNA Bancos</a>
                         </li>
@@ -36,7 +36,13 @@
                         </li>  
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-page="/VariablesEconomicas">Variables Económicas</a>
-                        </li>                        
+                        </li>    
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-page="/FundamentalAnalysis">Análisis fundamental</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link text-dark" asp-area="" asp-page="/TecnicalAnalysis">Análisis técnico</a>
+                        </li>
                     </ul>
                     <div class="ml-auto">
                         <label class="switch">

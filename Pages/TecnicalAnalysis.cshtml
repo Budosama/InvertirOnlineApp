@@ -1,0 +1,330 @@
+﻿@page
+@model InvertirOnlineApp.Pages.TechnicalAnalysisModel
+@using System.Text.Json
+@using InvertirOnlineApp.Models
+@using InvertirOnlineApp.Services.Data
+@{
+    var r = Model.Report;
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    string N(decimal? v, string f = "0.00") => v.HasValue ? v.Value.ToString(f, System.Globalization.CultureInfo.GetCultureInfo("es-AR")) : "–";
+    string P(decimal? v, string f = "0.0") => v.HasValue ? (v > 0 ? "+" : "") + N(v, f) + "%" : "–";
+    string SignTone(decimal? v) => v > 0 ? "t-good" : v < 0 ? "t-bad" : "t-muted";
+    string Tone(int? s) => s switch { null => "muted", >= 70 => "good", >= 55 => "ok", >= 45 => "neutral", >= 35 => "warn", _ => "bad" };
+}
+
+<link rel="stylesheet" href="~/css/analysis.css" asp-append-version="true" />
+
+<div class="an">
+    <div class="an-head">
+        <div>
+            <h1>Análisis técnico</h1>
+            <div class="sub">Tendencia, momentum, fuerza relativa, volumen y riesgo · velas diarias</div>
+        </div>
+        <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
+            <input name="symbol" placeholder="Símbolo: AAPL, MELI…" value="@Model.SelectedSymbol" autocomplete="off" />
+            <button type="submit">Analizar</button>
+            <select onchange="location.href = this.value ? '/TecnicalAnalysis?group=' + encodeURIComponent(this.value) : '/TecnicalAnalysis'">
+                <option value="" selected="@(Model.SelectedGroup == null && Model.SelectedSymbol == null)">Mi portafolio</option>
+                @foreach (var g in AssetCatalog.Groups)
+                {
+                    <option value="@g" selected="@(Model.SelectedGroup == g)">Explorar: @g</option>
+                }
+            </select>
+        </form>
+    </div>
+
+@if (r != null)
+{
+    @* ===================== FICHA ===================== *@
+    if (r.Error != null)
+    {
+        <div class="an-error"><b>@r.Symbol:</b> @r.Error</div>
+    }
+    else
+    {
+        var t = Tone(r.Score);
+        <div class="an-card">
+            <div class="an-hero">
+                <div>
+                    <div class="name">@r.Name <span class="an-muted">@r.Symbol</span></div>
+                    <div class="meta">@r.Group · datos de @r.DataSymbol en @r.Currency · última vela @r.LastBar?.ToString("dd/MM/yyyy")@(r.Stale ? " · datos guardados (no se pudo actualizar)" : "")</div>
+                    <div class="mt-2"><span class="price">@N(r.Price)</span> <span class="@SignTone(r.ChangeDay)">@P(r.ChangeDay, "0.00")</span></div>
+                    <div class="mt-1 an-small">
+                        1M <b class="@SignTone(r.Return1M)">@P(r.Return1M)</b> ·
+                        3M <b class="@SignTone(r.Return3M)">@P(r.Return3M)</b> ·
+                        6M <b class="@SignTone(r.Return6M)">@P(r.Return6M)</b> ·
+                        1A <b class="@SignTone(r.Return1Y)">@P(r.Return1Y)</b>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="text-end">
+                        <div class="an-muted an-small">Situación</div>
+                        <div class="fw-bold">@r.Setup</div>
+                        <div class="mt-2"><span class="an-badge @r.SignalTone">@r.Signal</span></div>
+                    </div>
+                    <div class="an-score" style="--v:@r.Score; --c:var(--@t)"><span class="t-@t">@r.Score</span><small>de 100</small></div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Decision != null)
+        {
+            var d = Model.Decision;
+            <div class="an-card an-decision" style="--c:var(--@(d.Tone == "neutral" ? "neutral" : d.Tone))">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <div>
+                        <div class="an-muted an-small">Veredicto combinado (fundamental + técnico)</div>
+                        <div class="action">@d.Action</div>
+                    </div>
+                    @if (Model.Fundamental?.Error == null && Model.Fundamental != null)
+                    {
+                        <a class="an-btn ghost align-self-center" href="/FundamentalAnalysis?symbol=@r.Symbol">Ver fundamental →</a>
+                    }
+                    else if (AssetCatalog.Resolve(r.Symbol).HasFundamentals)
+                    {
+                        <a class="an-btn ghost align-self-center" href="/FundamentalAnalysis?symbol=@r.Symbol">Analizar fundamentals →</a>
+                    }
+                </div>
+                <div class="mt-1">@d.Headline</div>
+                <ul>@foreach (var x in d.Reasons) { <li>@x</li> }</ul>
+                @if (d.IfHolding != null) { <div class="holding">💼 @d.IfHolding</div> }
+            </div>
+        }
+
+        <div class="an-grid">
+            <div class="an-card c8">
+                <h2>Precio <small>velas diarias, último año</small></h2>
+                <div class="an-legend">
+                    <span><i style="background:#f59e0b"></i>Media 50</span>
+                    <span><i style="background:#a78bfa"></i>Media 200</span>
+                    <span><i style="background:#64748b"></i>Bandas de Bollinger</span>
+                    <span><i style="background:#34d399"></i>Soporte</span>
+                    <span><i style="background:#f87171"></i>Resistencia / stop</span>
+                </div>
+                <div id="chMain" class="an-chart main"></div>
+                <div class="an-small an-muted mt-2">RSI (14)</div>
+                <div id="chRsi" class="an-chart sub"></div>
+                <div class="an-small an-muted mt-2">MACD (12, 26, 9)</div>
+                <div id="chMacd" class="an-chart sub"></div>
+            </div>
+
+            <div class="c4">
+                <div class="an-card">
+                    <h2>Puntaje por pilar</h2>
+                    @foreach (var p in r.Pillars)
+                    {
+                        var pt = Tone(p.Score);
+                        <div class="an-pillar" style="--c:var(--@pt)">
+                            <div class="lbl">@p.Name <small>@((int)(p.Weight * 100))% @(string.IsNullOrEmpty(p.Summary) ? "" : "· " + p.Summary)</small></div>
+                            <div class="bar"><i style="width:@(p.Score ?? 0)%"></i></div>
+                            <div class="val t-@pt">@(p.Score?.ToString() ?? "–")</div>
+                        </div>
+                    }
+                </div>
+
+                <div class="an-card">
+                    <h2>Niveles y riesgo</h2>
+                    <table class="an-levels">
+                        @foreach (var x in r.Resistances.OrderByDescending(v => v)) { <tr><td class="t-bad">Resistencia</td><td>@N(x)</td></tr> }
+                        <tr class="now"><td>Precio actual</td><td>@N(r.Price)</td></tr>
+                        @foreach (var x in r.Supports) { <tr><td class="t-good">Soporte</td><td>@N(x)</td></tr> }
+                        <tr><td><b>Stop sugerido</b> <span class="an-muted an-small">(2 ATR o bajo soporte)</span></td><td class="t-bad">@N(r.StopLoss)</td></tr>
+                        <tr><td>Riesgo hasta el stop</td><td>@N(r.RiskToStopPct, "0.0")%</td></tr>
+                        <tr><td>Objetivo (próxima resistencia)</td><td>@N(r.Target)</td></tr>
+                        <tr><td>Ganancia / riesgo</td><td class="@(r.RewardRisk >= 2 ? "t-good" : r.RewardRisk < 1 ? "t-bad" : "")">@(r.RewardRisk.HasValue ? N(r.RewardRisk, "0.0") + " a 1" : "–")</td></tr>
+                    </table>
+                    <div class="an-small an-muted mt-2">Con ganancia/riesgo menor a 2 a 1, la entrada no compensa el riesgo. Ajustá el tamaño de la posición para que perder hasta el stop no supere el 1–2% de tu cartera.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="an-grid">
+            <div class="an-card c6">
+                <h2>A favor</h2>
+                @if (r.Positives.Count == 0) { <div class="an-muted">Nada destacable.</div> }
+                <ul class="an-list pos">@foreach (var x in r.Positives) { <li>@x</li> }</ul>
+            </div>
+            <div class="an-card c6">
+                <h2>En contra</h2>
+                @if (r.Negatives.Count == 0) { <div class="an-muted">Nada destacable.</div> }
+                <ul class="an-list neg">@foreach (var x in r.Negatives) { <li>@x</li> }</ul>
+            </div>
+        </div>
+
+        <div class="an-card">
+            <h2>Indicadores</h2>
+            <div class="an-metrics">
+                <div class="an-metric @(r.Price > r.Sma200 ? "good" : "bad")"><div class="k">Media 200 ruedas</div><div class="v">@N(r.Sma200)</div><div class="h">Precio @P(r.DistSma200) · @(r.Sma200Rising == true ? "subiendo" : r.Sma200Rising == false ? "bajando" : "")</div></div>
+                <div class="an-metric @(r.Price > r.Sma50 ? "good" : "bad")"><div class="k">Media 50 ruedas</div><div class="v">@N(r.Sma50)</div><div class="h">Precio @P(r.DistSma50). Más de +15% = estirado</div></div>
+                <div class="an-metric @(r.Price > r.Ema20 ? "good" : "warn")"><div class="k">Media exp. 20</div><div class="v">@N(r.Ema20)</div><div class="h">Tendencia de corto plazo</div></div>
+                <div class="an-metric @(r.Adx >= 25 ? (r.PlusDi > r.MinusDi ? "good" : "bad") : "")"><div class="k">ADX (14)</div><div class="v">@N(r.Adx, "0")</div><div class="h">+DI @N(r.PlusDi, "0") / −DI @N(r.MinusDi, "0"). Más de 25 = tendencia fuerte</div></div>
+                <div class="an-metric @(r.Rsi >= 50 && r.Rsi <= 70 ? "good" : r.Rsi > 75 || r.Rsi < 30 ? "bad" : "warn")"><div class="k">RSI (14)</div><div class="v">@N(r.Rsi, "0")</div><div class="h">50–70 sano · más de 70 sobrecompra · menos de 30 sobreventa</div></div>
+                <div class="an-metric @(r.Macd > r.MacdSignal ? "good" : "bad")"><div class="k">MACD</div><div class="v">@N(r.Macd)</div><div class="h">Señal @N(r.MacdSignal) · histograma @(r.MacdHistRising == true ? "creciendo" : "decreciendo")</div></div>
+                <div class="an-metric @(r.PercentB > 100 ? "warn" : r.PercentB < 0 ? "warn" : "")"><div class="k">Bollinger %B</div><div class="v">@N(r.PercentB, "0")%</div><div class="h">0% = banda inferior · 100% = banda superior</div></div>
+                <div class="an-metric"><div class="k">ATR (14)</div><div class="v">@N(r.Atr)</div><div class="h">Movimiento diario típico: @N(r.AtrPct, "0.0")% del precio</div></div>
+                <div class="an-metric @(r.VolatilityAnnual >= 60 ? "bad" : r.VolatilityAnnual >= 40 ? "warn" : "good")"><div class="k">Volatilidad anual</div><div class="v">@N(r.VolatilityAnnual, "0")%</div><div class="h">S&amp;P 500 ≈ 15–20%</div></div>
+                <div class="an-metric @(r.MaxDrawdown1Y < -40 ? "bad" : r.MaxDrawdown1Y < -20 ? "warn" : "good")"><div class="k">Peor caída 1 año</div><div class="v">@N(r.MaxDrawdown1Y, "0")%</div><div class="h">Desde un máximo hasta un mínimo</div></div>
+                <div class="an-metric @(r.FromHigh52 >= -5 ? "good" : r.FromHigh52 < -30 ? "bad" : "")"><div class="k">Máx. / mín. 52 semanas</div><div class="v">@N(r.High52) / @N(r.Low52)</div><div class="h">A @P(r.FromHigh52) del máximo</div></div>
+                <div class="an-metric @(r.RelStrength6M > 5 ? "good" : r.RelStrength6M < -5 ? "bad" : "")"><div class="k">vs. S&amp;P 500</div><div class="v">@(r.RelStrength6M.HasValue ? P(r.RelStrength6M) : "–")</div><div class="h">6 meses · 3 meses: @P(r.RelStrength3M)</div></div>
+                <div class="an-metric @(r.UpDownVolume > 1.3m ? "good" : r.UpDownVolume < 0.8m ? "bad" : "")"><div class="k">Volumen subas / bajas</div><div class="v">@N(r.UpDownVolume, "0.00")</div><div class="h">20 ruedas. Más de 1 = acumulación · relativo hoy @N(r.RelativeVolume, "0.0")×</div></div>
+            </div>
+        </div>
+
+        <details class="an-card">
+            <summary>Cómo se calcula el puntaje</summary>
+            <div class="mt-2 an-small">
+                <p><b>Tendencia (30%)</b>: precio contra medias de 50 y 200 ruedas, pendiente de la media de 200, cruces y ADX. Es lo que más pesa porque las tendencias tienden a continuar.</p>
+                <p><b>Momentum (25%)</b>: RSI, MACD y su histograma, retorno a 3 meses.</p>
+                <p><b>Fuerza relativa (20%)</b>: cuánto le gana o pierde al S&amp;P 500 en 3 y 6 meses, y cercanía a máximos de 52 semanas. En cripto y acciones locales se usa el retorno propio.</p>
+                <p><b>Riesgo (15%)</b>: volatilidad anualizada y peor caída del año (más puntaje = menos riesgo).</p>
+                <p><b>Volumen (10%)</b>: si el volumen acompaña las subas (acumulación) o las bajas (distribución).</p>
+                <p>La señal baja a "Esperar retroceso" cuando el precio está estirado (RSI mayor a 75, más de 15% sobre la media de 50 o fuera de la banda superior), aunque el puntaje sea alto: comprar en esos momentos suele terminar en una corrección.</p>
+                <p class="mb-0">El análisis técnico mide el comportamiento del precio, no el valor de la empresa. Usalo para elegir el momento y el stop, y el fundamental para elegir qué comprar.</p>
+            </div>
+        </details>
+
+        <div class="an-foot">Indicadores con suavizado de Wilder (igual que TradingView). Datos guardados hasta 6 horas. Esto no es una recomendación de inversión.</div>
+    }
+}
+else
+{
+    @* ===================== TABLA ===================== *@
+    <div class="an-card">
+        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count activos · Twelve Data hoy: @Model.TwelveDataUsed de @Model.TwelveDataLimit consultas</small></h2>
+        @if (Model.ListSymbols.Count == 0)
+        {
+            <div class="an-muted">No hay acciones ni CEDEARs para analizar en tu portafolio. Buscá un símbolo arriba o elegí un grupo para explorar.</div>
+        }
+        else
+        {
+            <div id="progress" class="an-progress"></div>
+            <div class="an-table-wrap">
+                <table class="an-table" id="tbl">
+                    <thead>
+                        <tr>
+                            <th data-k="sym">Activo</th>
+                            <th data-k="px" class="num">Precio</th>
+                            <th data-k="d" class="num">Día</th>
+                            <th data-k="m3" class="num">3 meses</th>
+                            <th data-k="rs" class="num">vs S&amp;P 6M</th>
+                            <th data-k="setup">Situación</th>
+                            <th data-k="rsi" class="num">RSI</th>
+                            <th data-k="stop" class="num">Stop</th>
+                            <th data-k="score">Puntaje</th>
+                            <th data-k="sig">Señal</th>
+                            <th data-k="pl" class="num">Tu resultado</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <div class="an-foot">Puntaje de 0 a 100: tendencia 30%, momentum 25%, fuerza relativa 20%, riesgo 15%, volumen 10%. Abrí una fila para ver el gráfico, los niveles y el detalle.</div>
+}
+</div>
+
+@section Scripts {
+    <script src="~/js/analysis.js" asp-append-version="true"></script>
+@if (r?.Chart != null)
+{
+    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+    <script>
+        (function () {
+            const c = @Html.Raw(JsonSerializer.Serialize(r.Chart, json));
+            const sup = @Html.Raw(JsonSerializer.Serialize(r.Supports));
+            const res = @Html.Raw(JsonSerializer.Serialize(r.Resistances));
+            const stop = @Html.Raw(JsonSerializer.Serialize(r.StopLoss));
+            const base = {
+                layout: { background: { color: 'transparent' }, textColor: '#8b97b3', fontSize: 11 },
+                grid: { vertLines: { color: 'rgba(36,49,79,.5)' }, horzLines: { color: 'rgba(36,49,79,.5)' } },
+                rightPriceScale: { borderColor: '#24314f' },
+                timeScale: { borderColor: '#24314f' },
+                crosshair: { mode: 0 },
+                localization: { locale: 'es-AR' },
+            };
+            const line = (vals) => vals.map((v, i) => v === null ? { time: c.dates[i] } : { time: c.dates[i], value: v });
+
+            const el = document.getElementById('chMain');
+            const main = LightweightCharts.createChart(el, { ...base, height: el.clientHeight });
+            const candles = main.addCandlestickSeries({ upColor: '#34d399', downColor: '#f87171', borderVisible: false, wickUpColor: '#34d399', wickDownColor: '#f87171' });
+            candles.setData(c.dates.map((t, i) => ({ time: t, open: c.open[i], high: c.high[i], low: c.low[i], close: c.close[i] })));
+            const thin = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+            main.addLineSeries({ ...thin, color: '#64748b', lineStyle: 2 }).setData(line(c.bollUpper));
+            main.addLineSeries({ ...thin, color: '#64748b', lineStyle: 2 }).setData(line(c.bollLower));
+            main.addLineSeries({ ...thin, lineWidth: 2, color: '#f59e0b' }).setData(line(c.sma50));
+            main.addLineSeries({ ...thin, lineWidth: 2, color: '#a78bfa' }).setData(line(c.sma200));
+            if (c.volume.some(v => v > 0)) {
+                const vol = main.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+                main.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+                vol.setData(c.dates.map((t, i) => ({ time: t, value: c.volume[i], color: c.close[i] >= c.open[i] ? 'rgba(52,211,153,.35)' : 'rgba(248,113,113,.35)' })));
+            }
+            sup.forEach(p => candles.createPriceLine({ price: p, color: '#34d399', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'soporte' }));
+            res.forEach(p => candles.createPriceLine({ price: p, color: '#f87171', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'resist.' }));
+            if (stop) candles.createPriceLine({ price: stop, color: '#f87171', lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'stop' });
+
+            const rEl = document.getElementById('chRsi');
+            const rsi = LightweightCharts.createChart(rEl, { ...base, height: rEl.clientHeight });
+            const rs = rsi.addLineSeries({ ...thin, lineWidth: 2, color: '#60a5fa', lastValueVisible: true });
+            rs.setData(line(c.rsi));
+            [70, 30].forEach(v => rs.createPriceLine({ price: v, color: '#475569', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+
+            const mEl = document.getElementById('chMacd');
+            const macd = LightweightCharts.createChart(mEl, { ...base, height: mEl.clientHeight });
+            macd.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }).setData(
+                c.macdHist.map((v, i) => v === null ? { time: c.dates[i] } : { time: c.dates[i], value: v, color: v >= 0 ? 'rgba(52,211,153,.6)' : 'rgba(248,113,113,.6)' }));
+            macd.addLineSeries({ ...thin, lineWidth: 2, color: '#60a5fa' }).setData(line(c.macd));
+            macd.addLineSeries({ ...thin, lineWidth: 1, color: '#f59e0b' }).setData(line(c.macdSignal));
+
+            const charts = [main, rsi, macd];
+            charts.forEach(ch => ch.timeScale().fitContent());
+            let syncing = false;
+            charts.forEach(src => src.timeScale().subscribeVisibleLogicalRangeChange(range => {
+                if (syncing || !range) return;
+                syncing = true;
+                charts.filter(x => x !== src).forEach(x => x.timeScale().setVisibleLogicalRange(range));
+                syncing = false;
+            }));
+            new ResizeObserver(() => charts.forEach((ch, i) => ch.applyOptions({ width: [el, rEl, mEl][i].clientWidth }))).observe(el);
+        })();
+    </script>
+}
+@if (r == null && Model.ListSymbols.Count > 0)
+{
+    <script>
+        (function () {
+            const holdings = @Html.Raw(JsonSerializer.Serialize(Model.Holdings, json));
+            const tbl = document.getElementById('tbl');
+            An.sortable(tbl);
+            tbl.tBodies[0].addEventListener('click', e => {
+                const tr = e.target.closest('tr');
+                if (tr && tr.dataset.symbol) location.href = '/TecnicalAnalysis?symbol=' + encodeURIComponent(tr.dataset.symbol);
+            });
+            const { num, pct, tone, signTone, esc, minibar } = An;
+            An.loadRows({
+                symbols: @Html.Raw(JsonSerializer.Serialize(Model.ListSymbols)),
+                url: '/TecnicalAnalysis?handler=Row&symbol=',
+                tbody: tbl.tBodies[0],
+                progress: document.getElementById('progress'),
+                render: (r, s) => {
+                    const h = holdings[s];
+                    const plCell = h ? `<td class="num t-${signTone(h.gananciaPct)}" data-v="${h.gananciaPct}">${pct(h.gananciaPct)}<div class="nm">${num(h.pesoPct, 1)}% de la cartera</div></td>` : '<td class="num t-muted" data-v="">–</td>';
+                    if (r.error) return `<td data-v="${esc(s)}"><span class="sym">${esc(s)}</span><div class="nm">${esc(r.name)}</div></td><td colspan="9" class="t-muted">${esc(r.error)}</td>${plCell}`;
+                    return `
+                        <td data-v="${esc(s)}"><span class="sym">${esc(s)}</span><div class="nm">${esc(r.name)}${r.currency === 'ARS' ? ' · ARS' : ''}</div></td>
+                        <td class="num" data-v="${r.price}">${num(r.price)}</td>
+                        <td class="num t-${signTone(r.changeDay)}" data-v="${r.changeDay ?? ''}">${pct(r.changeDay, 2)}</td>
+                        <td class="num t-${signTone(r.return3M)}" data-v="${r.return3M ?? ''}">${pct(r.return3M)}</td>
+                        <td class="num t-${signTone(r.relStrength6M)}" data-v="${r.relStrength6M ?? ''}">${pct(r.relStrength6M)}</td>
+                        <td data-v="${esc(r.setup)}">${esc(r.setup)}</td>
+                        <td class="num ${r.rsi > 75 || r.rsi < 30 ? 't-warn' : ''}" data-v="${r.rsi ?? ''}">${num(r.rsi, 0)}</td>
+                        <td class="num" data-v="${r.riskToStopPct ?? ''}">${num(r.stopLoss)}<div class="nm">${r.riskToStopPct != null ? '−' + num(r.riskToStopPct, 1) + '%' : ''}</div></td>
+                        <td data-v="${r.score}">${minibar(r.score)}</td>
+                        <td data-v="${r.score}"><span class="an-badge ${r.signalTone}">${esc(r.signal)}</span></td>
+                        ${plCell}`;
+                },
+            });
+        })();
+    </script>
+}
+}

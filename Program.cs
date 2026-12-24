@@ -1,6 +1,13 @@
+using InvertirOnlineApp.Services;
+using InvertirOnlineApp.Services.Data;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Agregar servicios al contenedor
+// Claves de API: NO van en appsettings.json (que se sube a GitHub).
+// Ponelas en appsettings.Local.json (ignorado por git) o en variables de entorno
+// (TwelveData__ApiKey, AlphaVantage__ApiKey) en el servidor.
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+
 builder.Services.AddHttpClient();
 builder.Services.AddRazorPages();
 builder.Services.AddTransient<CurrencyService>();
@@ -9,17 +16,29 @@ builder.Services.AddTransient<EconomiaService>();
 builder.Services.AddTransient<BonosService>();
 builder.Services.AddTransient<IolService>();
 
-// Configuración de sesiones
+// Datos de mercado y análisis
+builder.Services.AddSingleton<DataCache>();
+builder.Services.AddSingleton<ApiQuota>();
+builder.Services.AddHttpClient<IolClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<MarketDataService>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<FundamentalAnalysisService>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(30);
+    c.DefaultRequestHeaders.Add("User-Agent", "CapitalLoop/1.0");
+});
+builder.Services.AddScoped<TechnicalAnalysisService>();
+
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromMinutes(30);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SameSite = SameSiteMode.Lax;
 });
 
 var app = builder.Build();
 
-// Configuración del pipeline de la aplicación
 if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
@@ -36,21 +55,29 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();
 
-// Middleware para redirigir al login si no hay token
+// Sin sesión → al login (los pedidos AJAX reciben 401 en vez de una redirección)
 app.Use(async (context, next) =>
 {
-    if (string.IsNullOrEmpty(context.Session.GetString("AuthToken")) && !context.Request.Path.StartsWithSegments("/Login"))
+    if (string.IsNullOrEmpty(context.Session.GetString(IolClient.SessionToken)) && !context.Request.Path.StartsWithSegments("/Login"))
     {
+        if (context.Request.Query.ContainsKey("handler"))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
         context.Response.Redirect("/Login");
         return;
     }
+    // Renueva el token de IOL si está por vencer (dura ~15 min). Así todas las páginas
+    // leen de la sesión un token vigente sin tener que cambiar cada una.
+    if (!context.Request.Path.StartsWithSegments("/Login"))
+        await context.RequestServices.GetRequiredService<IolClient>().GetAccessTokenAsync(context);
     await next();
 });
 
-// Autorizar y mapear endpoints
 app.UseAuthorization();
 
-app.MapRazorPages(); // Mapear las Razor Pages
-app.MapFallbackToPage("/Login"); // Configurar la página por defecto como Login
+app.MapRazorPages();
+app.MapFallbackToPage("/Login");
 
 app.Run();
