@@ -1,0 +1,75 @@
+@page
+@model InvertirOnlineApp.Pages.NoticiasModel
+@{
+    ViewData["Title"] = "Noticias";
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+}
+<link rel="stylesheet" href="~/css/noticias.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Noticias de tu portafolio</h1>
+        <p>Lo último de cada activo que tenés, con el tono y los temas detectados automáticamente y los avisos oficiales que las empresas presentan ante la SEC.</p>
+    </div>
+</header>
+
+@if (Model.Error != null)
+{
+    <div class="notice" role="alert"><i class="fas fa-triangle-exclamation"></i><div><strong>No pudimos armar las noticias</strong><p>@Model.Error <a href="/Login?handler=Logout">Volver a ingresar</a></p></div></div>
+}
+else if (Model.Tenencias.Count == 0)
+{
+    <div class="empty"><strong>No hay tenencias para buscar noticias</strong>Cuando tengas activos en IOL, acá vas a ver lo último de cada uno.</div>
+}
+else
+{
+    <section class="nw-top" id="nwTop" aria-live="polite">
+        <div class="nw-progress"><i id="nwBar"></i></div>
+        <p id="nwStatus">Buscando noticias de @Model.Tenencias.Count activos…</p>
+        <div id="nwWatch" hidden>
+            <h2>Para mirar primero</h2>
+            <ul id="nwWatchList"></ul>
+        </div>
+    </section>
+
+    <div class="nw-tools">
+        <div class="rk-chips" role="group" aria-label="Filtrar" id="nwFilter">
+            <button type="button" data-f="" aria-pressed="true">Todas</button>
+            <button type="button" data-f="watch" aria-pressed="false">Para mirar</button>
+            <button type="button" data-f="pos" aria-pressed="false">Positivas</button>
+            <button type="button" data-f="neg" aria-pressed="false">Negativas</button>
+            <button type="button" data-f="sec" aria-pressed="false">Con avisos oficiales</button>
+        </div>
+        <label class="rk-search-lite"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="nwSearch" class="form-control" placeholder="Buscar activo o tema" aria-label="Buscar activo o tema" /></label>
+    </div>
+
+    <div class="nw-list" id="nwList">
+        @foreach (var t in Model.Tenencias)
+        {
+            <section class="nw-asset loading" data-symbol="@t.Symbol" data-name="@t.Name" data-kind="@t.Kind" data-peso="@t.Peso.ToString(System.Globalization.CultureInfo.InvariantCulture)" id="nw-@t.Symbol">
+                <header class="nw-head">
+                    <div class="nw-id">
+                        <h2>@(t.Symbol == NoticiasModel.RentaFija ? "Renta fija" : t.Symbol)</h2>
+                        <span class="nw-name">@t.Name</span>
+                        <span class="nw-peso">@t.Peso.ToString("0.0", ar) % de la cartera</span>
+                    </div>
+                    <span class="nw-tone" aria-label="Tono de las noticias"></span>
+                </header>
+                <p class="nw-summary"><span class="sk"></span></p>
+                <div class="nw-body">
+                    <ul class="nw-items"><li class="sk-row"></li><li class="sk-row"></li><li class="sk-row"></li></ul>
+                </div>
+            </section>
+        }
+    </div>
+
+    <p class="page-foot">
+        Titulares de Google News (en inglés para empresas de EE.UU., en castellano para Argentina) y avisos de la SEC (EDGAR).
+        El tono sale de palabras clave del título, no de leer la nota completa: sirve para ordenar qué mirar primero.
+        Se actualiza cada 30 minutos. No es una recomendación de inversión.
+    </p>
+}
+
+@section Scripts {
+    <script src="~/js/noticias.js" asp-append-version="true"></script>
+}

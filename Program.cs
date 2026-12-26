@@ -24,6 +24,7 @@ builder.Services.AddTransient<CurrencyService>();
 builder.Services.AddHttpClient<BancoInfoService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<EconomiaService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<LetrasService>(c => c.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient<NewsService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddTransient<BonosService>();
 builder.Services.AddTransient<IolService>();
 

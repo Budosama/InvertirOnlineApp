@@ -33,3 +33,8 @@
     .home-lead { grid-template-columns: 1fr auto; }
     .home-lead-art { display: none; }
 }
+
+.home-news { display: flex; gap: .9rem; align-items: center; margin: -1rem 0 2rem; padding: .9rem 1.1rem; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface); color: var(--c-muted); text-decoration: none; font-size: var(--fs-sm); }
+.home-news i { color: var(--c-accent); font-size: 1.1rem; }
+.home-news strong { color: var(--c-text); margin-right: .3rem; }
+.home-news:hover { border-color: var(--c-accent); color: var(--c-muted); }

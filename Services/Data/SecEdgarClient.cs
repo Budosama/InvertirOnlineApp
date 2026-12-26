@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using InvertirOnlineApp.Models;
 using InvertirOnlineApp.Services.Analysis;
@@ -73,6 +73,56 @@ namespace InvertirOnlineApp.Services.Data
                 return data;
             });
             return new Result(res.Value, res.SavedUtc, res.Stale, res.Value == null ? error ?? "Sin datos de la SEC." : null);
+        }
+
+        public record Filing(DateTime Fecha, string Form, string[] Items, string Descripcion, string Url);
+
+        /// <summary>
+        /// Presentaciones recientes ante la SEC (8-K, 10-Q, 10-K, 6-K, 20-F) de los últimos días, guardadas 6 h.
+        /// Son los avisos oficiales: resultados, cambios de directivos, acuerdos importantes, etc.
+        /// </summary>
+        public async Task<List<Filing>> GetRecentFilingsAsync(string ticker, int dias = 45)
+        {
+            ticker = ticker.ToUpperInvariant();
+            var res = await _cache.GetOrCreateAsync($"sec_filings_{ticker}", TimeSpan.FromHours(6), async () =>
+            {
+                var (cik, mapOk) = await GetCikAsync(ticker);
+                if (!mapOk || cik == null) return null;
+                using var resp = await SendAsync($"https://data.sec.gov/submissions/CIK{cik:D10}.json");
+                if (resp == null || !resp.IsSuccessStatusCode) return null;
+                try
+                {
+                    await using var stream = await resp.Content.ReadAsStreamAsync();
+                    using var doc = await JsonDocument.ParseAsync(stream);
+                    var recent = doc.RootElement.GetProperty("filings").GetProperty("recent");
+                    string[] Arr(string n) => recent.TryGetProperty(n, out var a) && a.ValueKind == JsonValueKind.Array
+                        ? a.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : "").ToArray() : Array.Empty<string>();
+                    var acc = Arr("accessionNumber"); var date = Arr("filingDate"); var form = Arr("form");
+                    var items = Arr("items"); var doc1 = Arr("primaryDocument"); var desc = Arr("primaryDocDescription");
+                    var list = new List<Filing>();
+                    var desde = DateTime.UtcNow.Date.AddDays(-120);
+                    for (int i = 0; i < acc.Length && i < 200; i++)
+                    {
+                        if (i >= date.Length || !DateTime.TryParse(date[i], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var f)) continue;
+                        if (f < desde) break; // vienen de la más nueva a la más vieja
+                        var fm = i < form.Length ? form[i] : "";
+                        if (!(fm is "8-K" or "10-Q" or "10-K" or "6-K" or "20-F" or "40-F" or "8-K/A" or "10-K/A")) continue;
+                        var url = i < doc1.Length && doc1[i] != ""
+                            ? $"https://www.sec.gov/Archives/edgar/data/{cik}/{acc[i].Replace("-", "")}/{doc1[i]}"
+                            : $"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type={fm}";
+                        list.Add(new Filing(f, fm, i < items.Length && items[i] != "" ? items[i].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>(),
+                            i < desc.Length ? desc[i] : "", url));
+                    }
+                    return list;
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "No se pudieron leer las presentaciones de la SEC de {Ticker}", ticker);
+                    return null;
+                }
+            });
+            var limite = DateTime.UtcNow.Date.AddDays(-dias);
+            return (res.Value ?? new()).Where(f => f.Fecha >= limite).ToList();
         }
 
         private async Task<(int? cik, bool mapOk)> GetCikAsync(string ticker)
