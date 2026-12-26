@@ -70,6 +70,16 @@
         }
     });
 
+    // ---- Versión para imprimir (?print=1): abre el diálogo cuando terminaron los gráficos ----
+    const params = new URLSearchParams(location.search);
+    if (params.get('print') === '1') {
+        window.addEventListener('load', () => setTimeout(() => window.print(), 1800));
+        window.addEventListener('afterprint', () => {
+            params.delete('print');
+            location.replace(location.pathname + (params.toString() ? '?' + params : ''));
+        });
+    }
+
     // ---- Exportar el resumen como imagen -------------------------------------
     document.querySelectorAll('.generar-png').forEach((boton) => {
         boton.addEventListener('click', () => {

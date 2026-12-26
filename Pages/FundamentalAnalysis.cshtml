@@ -28,6 +28,7 @@
         @if (Model.SelectedSymbol != null)
         {
             <a id="backToList" class="an-btn ghost" href="/FundamentalAnalysis">← Volver al listado</a>
+            <a class="an-btn ghost no-print" href="/FundamentalAnalysis?symbol=@Uri.EscapeDataString(Model.SelectedSymbol)&print=1" title="Abre la ficha lista para imprimir o guardar como PDF"><i class="fas fa-file-pdf"></i> PDF</a>
         }
         <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
             <input name="symbol" placeholder="Símbolo: MSFT, KO…" value="@Model.SelectedSymbol" autocomplete="off" />
@@ -56,7 +57,7 @@
     {
         var t = Tone(r.Score);
         if (r.Notice != null) { <div class="an-note">@r.Notice</div> }
-        if (!Model.SecUserAgentConfigured) { <div class="an-note">Configurá la variable <b>Sec__UserAgent</b> con tu nombre y email (por ejemplo "Agustin CapitalLoop tu@email.com"): la SEC lo pide para identificar a quien consulta y puede bloquear pedidos sin identificar.</div> }
+        if (!Model.SecUserAgentConfigured) { <div class="an-note no-print">Configurá la variable <b>Sec__UserAgent</b> con tu nombre y email (por ejemplo "Agustin CapitalLoop tu@email.com"): la SEC lo pide para identificar a quien consulta y puede bloquear pedidos sin identificar.</div> }
 
         <div class="an-card">
             <div class="an-hero">
@@ -241,7 +242,7 @@
                 <div class="an-metrics">
                     <div class="an-metric"><div class="k">Beta</div><div class="v">@N(r.Beta, "0.00")</div><div class="h">1 = se mueve como el mercado</div></div>
                     <div class="an-metric"><div class="k">Rango 52 semanas</div><div class="v">@N(r.Low52, "0") – @N(r.High52, "0")</div><div class="h">Mínimo y máximo del año</div></div>
-                    <div class="an-metric @Hi(r.AnalystBullishPct, 60, 35)"><div class="k">Analistas</div><div class="v">@(r.AnalystCount > 0 ? P(r.AnalystBullishPct, "0") : "–")</div><div class="h">recomienda comprar (@r.AnalystCount analistas) · objetivo @N(r.AnalystTarget)</div></div>
+                    <div class="an-metric @Hi(r.AnalystBullishPct, 60, 35)"><div class="k">Analistas</div><div class="v">@(r.AnalystCount > 0 ? P(r.AnalystBullishPct, "0") : "–")</div><div class="h">@(r.AnalystCount > 0 ? $"recomienda comprar ({r.AnalystCount} analistas) · objetivo {N(r.AnalystTarget)}" : "Sin datos: hace falta la clave de Alpha Vantage")</div></div>
                 </div>
             </div>
         </div>
@@ -268,7 +269,16 @@
 else
 {
     <div class="an-card">
-        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count empresas · balances de la SEC (se guardan 24 h) y precio de Twelve Data</small></h2>
+        <div class="an-card-head">
+            <h2>@Model.ListTitle <small>@Model.ListSymbols.Count empresas · balances de la SEC (se guardan 24 h) y precio de Twelve Data</small></h2>
+            @if (Model.ListSymbols.Count > 0)
+            {
+                <div class="an-export">
+                    <button type="button" class="an-btn ghost" data-export="xlsx"><i class="fas fa-file-excel"></i> Excel</button>
+                    <button type="button" class="an-btn ghost" data-export="pdf"><i class="fas fa-file-pdf"></i> PDF</button>
+                </div>
+            }
+        </div>
         @if (Model.ListSymbols.Count == 0)
         {
             <div class="an-muted">No hay empresas con balances para analizar en tu portafolio (los ETFs, cripto y acciones solo de BYMA no tienen). Buscá un símbolo arriba o elegí un grupo para explorar.</div>
@@ -303,6 +313,16 @@ else
 
 @section Scripts {
     <script src="~/js/analysis.js" asp-append-version="true"></script>
+    <script src="~/js/export.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const box = document.querySelector('.an-export'), table = document.getElementById('tbl');
+            if (box && table) Exporter.bind(box, table, {
+                filename: 'Analisis_fundamental', sheet: 'Fundamental', title: 'Análisis fundamental',
+                subtitle: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ListTitle ?? "")), detailCols: ['vs valor razonable (detalle)'],
+            });
+        })();
+    </script>
     <script>An.backLink(document.getElementById('backToList'), "FundamentalAnalysis");</script>
 @if (r != null && r.History.Count >= 2)
 {

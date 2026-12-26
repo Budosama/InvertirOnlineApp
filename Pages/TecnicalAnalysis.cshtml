@@ -23,6 +23,7 @@
         @if (Model.SelectedSymbol != null)
         {
             <a id="backToList" class="an-btn ghost" href="/TecnicalAnalysis">← Volver al listado</a>
+            <a class="an-btn ghost no-print" href="/TecnicalAnalysis?symbol=@Uri.EscapeDataString(Model.SelectedSymbol)&print=1" title="Abre la ficha lista para imprimir o guardar como PDF"><i class="fas fa-file-pdf"></i> PDF</a>
         }
         <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
             <input name="symbol" placeholder="Símbolo: AAPL, MELI…" value="@Model.SelectedSymbol" autocomplete="off" />
@@ -194,7 +195,16 @@ else
 {
     @* ===================== TABLA ===================== *@
     <div class="an-card">
-        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count activos · Twelve Data hoy: @Model.TwelveDataUsed de @Model.TwelveDataLimit consultas</small></h2>
+        <div class="an-card-head">
+            <h2>@Model.ListTitle <small>@Model.ListSymbols.Count activos · Twelve Data hoy: @Model.TwelveDataUsed de @Model.TwelveDataLimit consultas</small></h2>
+            @if (Model.ListSymbols.Count > 0)
+            {
+                <div class="an-export">
+                    <button type="button" class="an-btn ghost" data-export="xlsx"><i class="fas fa-file-excel"></i> Excel</button>
+                    <button type="button" class="an-btn ghost" data-export="pdf"><i class="fas fa-file-pdf"></i> PDF</button>
+                </div>
+            }
+        </div>
         @if (Model.ListSymbols.Count == 0)
         {
             <div class="an-muted">No hay acciones ni CEDEARs para analizar en tu portafolio. Buscá un símbolo arriba o elegí un grupo para explorar.</div>
@@ -224,12 +234,22 @@ else
             </div>
         }
     </div>
-    <div class="an-foot">Puntaje de 0 a 100: tendencia 30%, momentum 25%, fuerza relativa 20%, riesgo 15%, volumen 10%. Abrí una fila para ver el gráfico, los niveles y el detalle.</div>
+    <div class="an-foot">Puntaje de 0 a 100: tendencia 30%, momentum 25%, fuerza relativa 20%, riesgo 15%, volumen 10%. Abrí una fila para ver el gráfico, los niveles y el detalle.<br />La señal de esta lista mira solo el precio. «Evitar» significa que hoy la tendencia está en contra, no que la empresa sea mala: la ficha la combina con el análisis fundamental (por ejemplo, una buena empresa en baja sale como «Acumular de a poco»).</div>
 }
 </div>
 
 @section Scripts {
     <script src="~/js/analysis.js" asp-append-version="true"></script>
+    <script src="~/js/export.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const box = document.querySelector('.an-export'), table = document.getElementById('tbl');
+            if (box && table) Exporter.bind(box, table, {
+                filename: 'Analisis_tecnico', sheet: 'Técnico', title: 'Análisis técnico',
+                subtitle: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ListTitle ?? "")),
+            });
+        })();
+    </script>
     <script>An.backLink(document.getElementById('backToList'), "TecnicalAnalysis");</script>
 @if (r?.Chart != null)
 {

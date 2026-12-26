@@ -1,4 +1,4 @@
-﻿$(document).ready(function () {
+$(document).ready(function () {
     // Usar la variable valorizadoPorTipo que se pasa desde el servidor
     if (valorizadoPorTipo && valorizadoPorTipo.length > 0) {
         var labels = valorizadoPorTipo.map(item => item.Tipo || "Sin Tipo");
@@ -26,7 +26,7 @@
         $('#tna').val(tnaClientes); // Rellenar el input de TNA
     });  
     
-    document.getElementById('exportarExcel').addEventListener('click', function () {
+    document.getElementById('exportarExcel')?.addEventListener('click', function () {
         // Seleccionar la tabla HTML
         const tabla = document.querySelector('.table');
         

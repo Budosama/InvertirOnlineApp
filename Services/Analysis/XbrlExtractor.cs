@@ -25,6 +25,8 @@ namespace InvertirOnlineApp.Services.Analysis
         private static readonly string[] Revenue = { "RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
             "RevenueFromContractWithCustomerIncludingAssessedTax", "RevenuesNetOfInterestExpense", "Revenue", "RevenueFromContractsWithCustomers" };
         private static readonly string[] GrossProfit = { "GrossProfit" };
+        // Si no informan la ganancia bruta (Meta, por ejemplo), se calcula como ventas − costo de ventas
+        private static readonly string[] CostOfRevenue = { "CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold", "CostOfSales" };
         private static readonly string[] OperatingIncome = { "OperatingIncomeLoss", "ProfitLossFromOperatingActivities" };
         private static readonly string[] NetIncome = { "NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic", "ProfitLossAttributableToOwnersOfParent", "ProfitLoss" };
         private static readonly string[] Eps = { "EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic", "DilutedEarningsPerShare", "BasicAndDilutedEarningsPerShare", "BasicEarningsPerShare" };
@@ -60,10 +62,10 @@ namespace InvertirOnlineApp.Services.Analysis
             var r = new SecFundamentals
             {
                 Ticker = ticker,
-                Cik = root.TryGetProperty("cik", out var cik) && cik.TryGetInt32(out var c) ? c : 0,
-                Name = root.TryGetProperty("entityName", out var n) ? n.GetString() ?? ticker : ticker,
+                Cik = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("cik", out var cik) && cik.ValueKind == JsonValueKind.Number && cik.TryGetInt32(out var c) ? c : 0,
+                Name = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("entityName", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? ticker : ticker,
             };
-            if (!root.TryGetProperty("facts", out var facts)) return r;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("facts", out var facts) || facts.ValueKind != JsonValueKind.Object) return r;
 
             // Taxonomía principal: la que tenga la ganancia neta o las ventas más recientes. Algunas empresas
             // extranjeras tienen restos viejos de US GAAP y datos actuales en IFRS (o al revés).
@@ -92,7 +94,7 @@ namespace InvertirOnlineApp.Services.Analysis
                 ["rev"] = Pick(tax, Revenue, money), ["gp"] = Pick(tax, GrossProfit, money), ["op"] = Pick(tax, OperatingIncome, money),
                 ["ni"] = netIncomeFacts, ["eps"] = Pick(tax, Eps, perShare), ["ocf"] = Pick(tax, Ocf, money), ["capex"] = Pick(tax, Capex, money),
                 ["da"] = Pick(tax, DandA, money), ["int"] = Pick(tax, Interest, money), ["pre"] = Pick(tax, Pretax, money), ["tax"] = Pick(tax, Tax, money),
-                ["div"] = Pick(tax, Dividends, money), ["bb"] = Pick(tax, Buybacks, money), ["sh"] = Pick(tax, DilutedShares, "shares"),
+                ["cor"] = Pick(tax, CostOfRevenue, money), ["div"] = Pick(tax, Dividends, money), ["bb"] = Pick(tax, Buybacks, money), ["sh"] = Pick(tax, DilutedShares, "shares"),
             };
 
             // Años fiscales: los definen las fechas de cierre anuales de la ganancia neta (o de las ventas)
@@ -117,7 +119,7 @@ namespace InvertirOnlineApp.Services.Analysis
             var balEnd = equityFacts.Count > 0 ? equityFacts.Max(f => f.End) : (DateTime?)null;
             if (balEnd.HasValue)
             {
-                var dei = facts.TryGetProperty("dei", out var d) ? Pick(d, new[] { "EntityCommonStockSharesOutstanding" }, "shares") : new List<Fact>();
+                var dei = facts.TryGetProperty("dei", out var d) && d.ValueKind == JsonValueKind.Object ? Pick(d, new[] { "EntityCommonStockSharesOutstanding" }, "shares") : new List<Fact>();
                 var sharesOut = Pick(tax, SharesOut, "shares");
                 BalanceFigures Bal(DateTime at, bool useDei) => new()
                 {
@@ -146,7 +148,8 @@ namespace InvertirOnlineApp.Services.Analysis
             DateTime bestEnd = DateTime.MinValue;
             foreach (var concept in NetIncome.Concat(Revenue))
             {
-                if (!tax.TryGetProperty(concept, out var cpt) || !cpt.TryGetProperty("units", out var units)) continue;
+                if (!tax.TryGetProperty(concept, out var cpt) || cpt.ValueKind != JsonValueKind.Object ||
+                    !cpt.TryGetProperty("units", out var units) || units.ValueKind != JsonValueKind.Object) continue;
                 foreach (var u in units.EnumerateObject())
                 {
                     if (u.Name.Contains('/') || u.Name is "shares" or "pure" || u.Value.ValueKind != JsonValueKind.Array) continue;
@@ -170,10 +173,13 @@ namespace InvertirOnlineApp.Services.Analysis
                 foreach (var e in arr.EnumerateArray())
                 {
                     if (e.ValueKind != JsonValueKind.Object) continue;
-                    if (!TryDate(e, "end", out var end) || !e.TryGetProperty("val", out var v) || !v.TryGetDecimal(out var val)) continue;
+                    // Algunos datos vienen con valor nulo o no numérico: se saltean (antes rompían todo el análisis, caso NU)
+                    if (!TryDate(e, "end", out var end) || !e.TryGetProperty("val", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetDecimal(out var val)) continue;
+                    var form = e.TryGetProperty("form", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() ?? "" : "";
+                    // Solo informes contables. Los "proxy" (DEF 14A/14C) repiten cifras para la tabla de sueldos de directivos.
+                    if (!IsFinancialForm(form)) continue;
                     DateTime? start = TryDate(e, "start", out var s) ? s : null;
                     TryDate(e, "filed", out var filed);
-                    var form = e.TryGetProperty("form", out var f) ? f.GetString() ?? "" : "";
                     list.Add(new Fact(start, end, val, form, filed));
                 }
                 // Mismo período en varios informes: queda el último presentado (incluye correcciones)
@@ -185,10 +191,13 @@ namespace InvertirOnlineApp.Services.Analysis
             return best ?? new List<Fact>();
         }
 
+        private static bool IsFinancialForm(string form) =>
+            form.StartsWith("10-K") || form.StartsWith("10-Q") || form.StartsWith("20-F") || form.StartsWith("40-F") || form.StartsWith("6-K");
+
         private static bool TryDate(JsonElement e, string name, out DateTime d)
         {
             d = default;
-            return e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String &&
+            return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String &&
                    DateTime.TryParseExact(p.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
         }
 
@@ -211,6 +220,8 @@ namespace InvertirOnlineApp.Services.Analysis
                 EpsDiluted = V("eps"), OperatingCashFlow = V("ocf"), Capex = V("capex"), DepreciationAmortization = V("da"),
                 InterestExpense = V("int"), PretaxIncome = V("pre"), IncomeTax = V("tax"), DividendsPaid = V("div"), Buybacks = V("bb"),
             };
+            if (p.GrossProfit == null && p.Revenue is > 0 && V("cor") is decimal cor && cor > 0 && cor < p.Revenue)
+                p.GrossProfit = p.Revenue - cor;
             // Las acciones promedio no se suman: se toma el último dato del período
             p.DilutedShares = annual ? AnnualAt(s["sh"], end) : s["sh"].Where(x => x.End <= end.AddDays(20) && x.End >= end.AddDays(-120))
                 .OrderByDescending(x => x.End).ThenByDescending(x => x.Days).FirstOrDefault()?.Val;

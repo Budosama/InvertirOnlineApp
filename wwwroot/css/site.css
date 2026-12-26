@@ -325,3 +325,19 @@ html.theme-dark .btn-close { filter: invert(1) grayscale(1) brightness(1.6); }
 
 /* --- Impresión de la imagen del resumen ----------------------------------- */
 .divGenerarImagen { background: var(--c-paper); }
+
+/* --- Impresión / guardar como PDF ------------------------------------------ */
+@page { size: A4; margin: 12mm; }
+@media print {
+    html { font-size: 12px; }
+    body { background: #fff !important; }
+    .rail, .topbar, .rail-scrim, .page-actions, .an-tools, .an-export, #backToList, .no-print, .btn, .an-btn, details { display: none !important; }
+    .page { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+    .an-card, .panel, .pf-hero, .table-wrap, figure, .an-metric, tr { break-inside: avoid; }
+    .an-grid { display: block !important; }
+    .an-grid > * { margin-bottom: 10px; }
+    .table-wrap { overflow: visible !important; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .print-note { display: block !important; }
+}
+.print-note { display: none; color: var(--c-muted); font-size: var(--fs-xs); margin-top: 1rem; }

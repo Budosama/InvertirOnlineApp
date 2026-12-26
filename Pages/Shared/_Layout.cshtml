@@ -13,6 +13,7 @@
         (function () {
             var saved = null; try { saved = localStorage.getItem('darkMode'); } catch (e) { }
             var dark = saved ? saved === 'enabled' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (/[?&]print=1/.test(location.search)) dark = false; // la versión para imprimir va siempre en claro
             if (dark) document.documentElement.classList.add('theme-dark');
         })();
     </script>
@@ -65,6 +66,7 @@
         <div class="page">
             <main role="main">
                 @RenderBody()
+                <p class="print-note">CapitalLoop · @DateTime.Now.ToString("dd/MM/yyyy HH:mm") · Información orientativa, no es una recomendación de inversión.</p>
             </main>
         </div>
     </div>

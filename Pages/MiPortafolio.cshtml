@@ -48,7 +48,10 @@
         <button type="button" class="btn-icon" onclick="toggleAllColumnsVisibility()" title="Ocultar o mostrar los montos" aria-label="Ocultar o mostrar los montos">
             <i class="fas fa-eye" id="ojito-general"></i>
         </button>
-        <button type="button" class="btn-success" title="Exportar a Excel" id="exportarExcel"><i class="fas fa-file-excel"></i>Excel</button>
+        <span class="pf-export">
+            <button type="button" class="btn-success" title="Descargar las tenencias en Excel" data-export="xlsx"><i class="fas fa-file-excel"></i>Excel</button>
+            <button type="button" class="btn-ghost" title="Descargar un informe en PDF" data-export="pdf"><i class="fas fa-file-pdf" style="color: var(--c-loss)"></i>PDF</button>
+        </span>
         <button type="button" class="generar-png" title="Descargar el resumen como imagen"><i class="fas fa-image"></i>Imagen</button>
     </div>
 </header>
@@ -500,4 +503,23 @@ else if (string.IsNullOrEmpty(Model.IolError))
     document.querySelectorAll('.iconoVerContainer').forEach(container => {
         container.innerHTML = iconoVer;
     });
+</script>
+
+<script src="~/js/export.js" asp-append-version="true"></script>
+<script>
+    (function () {
+        const box = document.querySelector('.pf-export'), table = document.getElementById('tablaTenencias');
+        if (!box) return;
+        if (!table) { box.querySelectorAll('button').forEach(b => b.disabled = true); return; }
+        const summary = () => {
+            const big = document.querySelector('.pf-total .big');
+            const s = big ? [['Valor de la cartera', big.textContent.trim()]] : [];
+            document.querySelectorAll('.pf-facts > div').forEach(d => s.push([d.querySelector('dt').textContent.trim(), d.querySelector('dd').textContent.replace(/\s+/g, ' ').trim()]));
+            return s;
+        };
+        const ths = [...table.tHead.rows[0].cells].map(th => th.textContent.trim());
+        const opts = { filename: 'MiPortafolio', sheet: 'Tenencias', title: 'Mi portafolio', subtitle: 'Tenencias en IOL', skipCols: [ths.indexOf('Detalle')] };
+        Object.defineProperty(opts, 'summary', { get: summary, enumerable: true });
+        Exporter.bind(box, table, opts);
+    })();
 </script>

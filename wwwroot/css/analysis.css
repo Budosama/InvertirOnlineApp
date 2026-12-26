@@ -144,3 +144,12 @@
 .an details summary { cursor: pointer; color: var(--accent); }
 .an-foot { color: var(--muted); font-size: .78rem; margin-top: 1rem; }
 .an-head #backToList { margin-left: auto; }
+
+/* Encabezado del listado con exportación */
+.an-card-head { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: baseline; justify-content: space-between; margin-bottom: .2rem; }
+.an-card-head h2 { margin-bottom: .4rem; }
+.an-export { display: flex; gap: .4rem; }
+.an-export .an-btn, .an-head .an-btn { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; cursor: pointer; text-decoration: none; }
+.an-export .an-btn:hover, .an-head a.an-btn:hover { border-color: var(--accent); text-decoration: none; }
+.an-export .an-btn:disabled { opacity: .6; cursor: progress; }
+.an-export .fa-file-excel { color: var(--good); } .an-export .fa-file-pdf, .an-head .fa-file-pdf { color: var(--bad); }
