@@ -47,7 +47,12 @@
 {
     if (r.Error != null)
     {
-        <div class="an-error"><b>@r.Symbol:</b> @r.Error</div>
+        <div class="an-error"><b>@r.Symbol:</b> @r.Error
+            @if (InvertirOnlineApp.Services.Data.AssetCatalog.Resolve(r.Symbol) is { IsEtf: true } or { IsCrypto: true })
+            {
+                <a class="an-btn ghost" style="margin-left:.6rem" href="/TecnicalAnalysis?symbol=@Uri.EscapeDataString(r.Symbol)">Ver el análisis técnico de @r.Symbol</a>
+            }
+        </div>
         @if (Model.Technical?.Error == null && Model.Technical != null)
         {
             <p class="mt-3"><a href="/TecnicalAnalysis?symbol=@r.Symbol">Ver el análisis técnico de @r.Symbol →</a></p>
@@ -307,6 +312,10 @@ else
             </div>
         }
     </div>
+    @if (Model.FondosSinBalance.Count > 0)
+    {
+        <div class="an-foot">No se muestran @string.Join(", ", Model.FondosSinBalance): son fondos (ETF), no empresas, así que no tienen balances propios. Para ellos mirá el <a href="/TecnicalAnalysis">análisis técnico</a>.</div>
+    }
     <div class="an-foot">Los balances salen de los informes oficiales presentados a la SEC (10-K, 10-Q y 20-F), sin límite diario. En la ficha se suma, si hay cupo, el consenso de analistas de Alpha Vantage.</div>
 }
 </div>

@@ -45,7 +45,7 @@ namespace InvertirOnlineApp.Pages
             {
                 SelectedSymbol = AssetCatalog.Resolve(symbol).Symbol;
                 Report = await _ta.AnalyzeAsync(SelectedSymbol, token, includeChart: true);
-                var holdings = await PortfolioHoldings.LoadAsync(_iol, token);
+                var holdings = await PortfolioHoldings.LoadAsync(_iol, token, HttpContext.RequestServices.GetService<MarketQuotesService>());
                 Holding = holdings.TryGetValue(SelectedSymbol, out var h) ? h.Holding : null;
                 // Fundamentales de la SEC (sin cupo); los analistas solo si ya estaban guardados.
                 Fundamental = await _fa.AnalyzeAsync(SelectedSymbol, token, includeAnalysts: false);
@@ -68,7 +68,7 @@ namespace InvertirOnlineApp.Pages
                 ListTitle = group;
                 ListSymbols = AssetCatalog.All.Where(a => a.Group == group).Select(a => a.Symbol).ToList();
             }
-            var mine = await PortfolioHoldings.LoadAsync(_iol, token);
+            var mine = await PortfolioHoldings.LoadAsync(_iol, token, HttpContext.RequestServices.GetService<MarketQuotesService>());
             Holdings = mine.ToDictionary(k => k.Key, v => v.Value.Holding);
             if (SelectedGroup == null)
             {

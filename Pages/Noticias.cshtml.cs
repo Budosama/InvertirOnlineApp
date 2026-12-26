@@ -16,10 +16,11 @@ namespace InvertirOnlineApp.Pages
         private readonly IolClient _iol;
         private readonly NewsService _news;
         private readonly SecEdgarClient _sec;
+        private readonly TranslationService _tr;
 
-        public NoticiasModel(IolClient iol, NewsService news, SecEdgarClient sec)
+        public NoticiasModel(IolClient iol, NewsService news, SecEdgarClient sec, TranslationService tr)
         {
-            _iol = iol; _news = news; _sec = sec;
+            _iol = iol; _news = news; _sec = sec; _tr = tr;
         }
 
         public record Tenencia(string Symbol, string Name, string Kind, decimal Peso);
@@ -34,6 +35,12 @@ namespace InvertirOnlineApp.Pages
             ViewData["Title"] = "Noticias";
             var activos = await LoadActivosAsync();
             if (activos == null) { Error = "No se pudo traer tu portafolio de IOL para saber qué noticias buscar."; return; }
+            if (activos.Any(InvertirOnlineApp.Services.PortfolioCurrency.EsDolar))
+            {
+                decimal? mep = null;
+                try { mep = (await HttpContext.RequestServices.GetRequiredService<MarketQuotesService>().GetAsync()).Mep; } catch { }
+                InvertirOnlineApp.Services.PortfolioCurrency.Normalize(activos, mep);
+            }
             var total = activos.Sum(a => a.valorizado);
             if (total <= 0) return;
 
@@ -111,12 +118,19 @@ namespace InvertirOnlineApp.Pages
             if (filingsTask != null) { try { filings = await filingsTask; } catch { } }
 
             var r = NewsAnalyzer.Analyze(news, filings);
+            // Titulares en inglés: el tono se calcula con el original y se muestran traducidos
+            var trad = new Dictionary<string, string>();
+            if (en && r.Headlines.Count > 0)
+            {
+                try { trad = await _tr.ToSpanishAsync(r.Headlines.Select(h => h.Title)); } catch { }
+            }
+            string T(string t) => trad.TryGetValue(t, out var x) && !string.IsNullOrWhiteSpace(x) ? x : t;
             return new JsonResult(new
             {
-                symbol, english = en,
+                symbol, english = en, translated = trad.Count > 0,
                 tone = r.Tone, label = r.Label, summary = r.Summary, topics = r.Topics, atencion = r.Atencion,
                 positivas = r.Positivas, negativas = r.Negativas,
-                items = r.Headlines.Select(h => new { h.Title, h.Source, h.Url, date = h.PublishedUtc, tone = h.Tone, tags = h.Tags }),
+                items = r.Headlines.Select(h => new { title = T(h.Title), original = T(h.Title) != h.Title ? h.Title : null, h.Source, h.Url, date = h.PublishedUtc, tone = h.Tone, tags = h.Tags }),
                 filings = r.Filings.Select(f => new { date = f.Fecha, f.Form, text = f.Texto, f.Atencion, f.Url }),
             });
         }

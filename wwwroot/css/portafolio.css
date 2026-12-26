@@ -147,3 +147,5 @@
 @media (max-width: 575.98px) { .pf-compare .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pf-compare .stat-row > div { padding: .65rem .8rem; }
 .pf-compare .stat-row a.v small { font-size: .72rem; font-weight: 600; color: var(--c-muted); }
+
+.usd-tag { display: inline-block; margin-left: .35rem; padding: 0 .35rem; border-radius: 4px; font-size: .68rem; font-weight: 700; color: var(--c-accent); border: 1px solid color-mix(in srgb, var(--c-accent) 45%, transparent); vertical-align: middle; cursor: help; }

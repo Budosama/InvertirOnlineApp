@@ -32,8 +32,8 @@
         const items = r.items.length
             ? r.items.map(i => `<li class="nw-item ${i.tone}">
                     <span class="nw-dot" title="${i.tone === 'pos' ? 'Tono positivo' : i.tone === 'neg' ? 'Tono negativo' : 'Tono neutro'}"></span>
-                    <div><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-                    <span class="nw-meta">${esc(i.source)}${i.source ? ', ' : ''}${ago(i.date)}${i.tags.length ? '; ' + i.tags.map(esc).join(', ') : ''}</span></div></li>`).join('')
+                    <div><a href="${esc(i.url)}" target="_blank" rel="noopener"${i.original ? ` title="Título original: ${esc(i.original)}"` : ''}>${esc(i.title)}</a>
+                    <span class="nw-meta">${esc(i.source)}${i.source ? ', ' : ''}${ago(i.date)}${i.original ? ', traducido' : ''}${i.tags.length ? '; ' + i.tags.map(esc).join(', ') : ''}</span></div></li>`).join('')
             : '<li class="nw-none">Sin noticias en los últimos 14 días.</li>';
         const filings = r.filings.length
             ? `<div class="nw-sec"><h3>Avisos oficiales (SEC)</h3><ul>${r.filings.map(f => `<li class="${f.atencion ? 'att' : ''}">
@@ -42,7 +42,7 @@
                     ${f.atencion ? '<span class="nw-att">Para revisar</span>' : ''}</li>`).join('')}</ul></div>`
             : '';
         sec.querySelector('.nw-body').innerHTML = `<ul class="nw-items">${items}</ul>${filings}`;
-        if (r.english) sec.querySelector('.nw-items').setAttribute('lang', 'en');
+        if (r.english && !r.translated) sec.querySelector('.nw-items').setAttribute('lang', 'en');
     }
 
     function fail(sec) {

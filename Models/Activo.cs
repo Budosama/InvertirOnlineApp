@@ -26,6 +26,11 @@
         public object? parking { get; set; }
         public DateTime? fechaPrimerCompra { get; set; }
         public decimal? sumatoriaMontoCompras { get; set; }
+        /// <summary>La tenencia venía valuada en dólares y se pasó a pesos con el MEP (ver PortfolioCurrency).</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool ConvertidoAPesos { get; set; }
+        /// <summary>Valor original en dólares, si la tenencia es en dólares.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public decimal? ValorizadoUsd { get; set; }
+
         /// <summary>Si se sabe desde cuándo tenés esta posición (sin fecha no se compara contra el plazo fijo).</summary>
         public bool FechaConocida => fechaPrimerCompra.HasValue;
 

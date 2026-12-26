@@ -40,6 +40,16 @@
     </div>
 </header>
 
+@if (Model.UsdSinConvertir.Count > 0)
+{
+    <div class="notice" role="alert">
+        <i class="fas fa-triangle-exclamation"></i>
+        <div>
+            <strong>Hay tenencias en dólares que no se pudieron pasar a pesos</strong>
+            <p>@string.Join(", ", Model.UsdSinConvertir) @(Model.UsdSinConvertir.Count == 1 ? "está valuada" : "están valuadas") en dólares y no llegó la cotización del dólar MEP: los totales y los pesos de cada tenencia no son exactos. Recargá en unos minutos.</p>
+        </div>
+    </div>
+}
 @if (!string.IsNullOrEmpty(Model.IolError))
 {
     <div class="notice" role="alert">
@@ -218,7 +228,13 @@
                 totalInvertido += montoInvertido;
 
                 <tr>
-                    <td>@item.titulo?.simbolo</td>
+                    <td>
+                        @item.titulo?.simbolo
+                        @if (item.ConvertidoAPesos)
+                        {
+                            <span class="usd-tag" title="IOL la informa en dólares: US$ @item.ValorizadoUsd?.ToString("N2", ar). Acá se muestra en pesos al dólar MEP.">US$</span>
+                        }
+                    </td>
                     <td data-sort-value="@(item.fechaPrimerCompra?.ToString("yyyyMMdd") ?? "")">@(item.fechaPrimerCompra?.ToString("dd/MM/yyyy") ?? "–")</td>
                     <td>@(conFecha ? item.DiasDesdePrimerCompra().ToString() : "–")</td>
                     <td>@(gananciaPF?.ToString("N2", ar) is { } gpf ? gpf + " %" : "–")</td>
@@ -258,21 +274,15 @@
                             <i class="fas fa-calculator"></i> 
                         </button>
 
-                        @if (item.titulo?.tipo == "ACCIONES" || item.titulo?.tipo == "CEDEARS")
+                        @if (InvertirOnlineApp.Services.Data.AssetCatalog.FromIol(item.titulo?.simbolo ?? "", item.titulo?.tipo) is { } taAsset)
                         {
-                            <a href="https://www.tradingview.com/chart/JT6qEyhm/?symbol=@item.titulo?.simbolo" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
-                                <i class="fas fa-chart-line"></i>
-                            </a>
-                        }
-                        else if (item.titulo?.tipo == "BONOS")
-                        {
-                            <a href="https://www.rava.com/perfil/@item.titulo?.simbolo" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
+                            <a href="/TecnicalAnalysis?symbol=@Uri.EscapeDataString(taAsset.Symbol)" class="btn btn-link" title="Ver el análisis técnico de @item.titulo?.simbolo" aria-label="Ver el análisis técnico de @item.titulo?.simbolo">
                                 <i class="fas fa-chart-line"></i>
                             </a>
                         }
                         else if (item.titulo?.tipo == "LEACAPS")
                         {
-                            <a href="https://iol.invertironline.com/titulo/cotizacion/BCBA/@item.titulo?.simbolo/@Model.ObtenerFechaVencimiento(item.titulo?.simbolo)/graficador" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
+                            <a href="/Letras" class="btn btn-link" title="Comparar con las otras LECAPs" aria-label="Comparar @item.titulo?.simbolo con las otras LECAPs">
                                 <i class="fas fa-chart-line"></i>
                             </a>
                         }

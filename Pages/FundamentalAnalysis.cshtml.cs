@@ -1,4 +1,4 @@
-using InvertirOnlineApp.Models;
+﻿using InvertirOnlineApp.Models;
 using InvertirOnlineApp.Services;
 using InvertirOnlineApp.Services.Analysis;
 using InvertirOnlineApp.Services.Data;
@@ -28,6 +28,8 @@ namespace InvertirOnlineApp.Pages
         public string ListTitle { get; set; } = "";
         public List<string> ListSymbols { get; set; } = new();
         public Dictionary<string, Holding> Holdings { get; set; } = new();
+        /// <summary>ETFs y cripto del portafolio: son fondos, no empresas, así que no tienen balances.</summary>
+        public List<string> FondosSinBalance { get; set; } = new();
 
         public bool AnalystsEnabled => _fa.AnalystsEnabled;
         public int AnalystQuotaUsed => _fa.AnalystQuotaUsed;
@@ -46,7 +48,7 @@ namespace InvertirOnlineApp.Pages
                 // El técnico aporta el precio actual y el "cuándo" del veredicto.
                 Technical = await _ta.AnalyzeAsync(SelectedSymbol, token, includeChart: false);
                 Report = await _fa.AnalyzeAsync(SelectedSymbol, token, includeAnalysts: true);
-                var holdings = await PortfolioHoldings.LoadAsync(_iol, token);
+                var holdings = await PortfolioHoldings.LoadAsync(_iol, token, HttpContext.RequestServices.GetService<MarketQuotesService>());
                 Holding = holdings.TryGetValue(SelectedSymbol, out var h) ? h.Holding : null;
                 Decision = DecisionEngine.Combine(Report.Error == null ? Report : null, Technical.Error == null ? Technical : null, Holding);
                 ViewData["Title"] = $"{SelectedSymbol} · Análisis fundamental";
@@ -59,12 +61,14 @@ namespace InvertirOnlineApp.Pages
                 ListTitle = group;
                 ListSymbols = AssetCatalog.All.Where(a => a.Group == group && a.HasFundamentals).Select(a => a.Symbol).ToList();
             }
-            var mine = await PortfolioHoldings.LoadAsync(_iol, token);
+            var mine = await PortfolioHoldings.LoadAsync(_iol, token, HttpContext.RequestServices.GetService<MarketQuotesService>());
             Holdings = mine.ToDictionary(k => k.Key, v => v.Value.Holding);
             if (SelectedGroup == null)
             {
                 ListTitle = "Mi portafolio";
                 ListSymbols = mine.Values.Where(i => i.Asset.HasFundamentals)
+                    .OrderByDescending(i => i.Holding.Valorizado).Select(i => i.Asset.Symbol).ToList();
+                FondosSinBalance = mine.Values.Where(i => i.Asset.IsEtf || i.Asset.IsCrypto)
                     .OrderByDescending(i => i.Holding.Valorizado).Select(i => i.Asset.Symbol).ToList();
             }
         }

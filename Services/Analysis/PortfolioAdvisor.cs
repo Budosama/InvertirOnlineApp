@@ -75,7 +75,8 @@ namespace InvertirOnlineApp.Services.Analysis
                 {
                     Sym = sym, Type = type, Sector = sector, Exposure = exposure,
                     Argentina = type != "CEDEARs" && type != "Fondos (FCI)",
-                    Value = usd && mep is > 0 ? i.valorizado * mep.Value : i.valorizado,
+                    // Si la página ya la pasó a pesos (PortfolioCurrency) no se vuelve a convertir
+                    Value = usd && !i.ConvertidoAPesos && mep is > 0 ? i.valorizado * mep.Value : i.valorizado,
                     G = i.gananciaPorcentaje, Days = i.DiasDesdePrimerCompra(), Pf = pfForDays(i.DiasDesdePrimerCompra()),
                 };
             }).Where(p => p.Value > 0).ToList();
@@ -93,8 +94,9 @@ namespace InvertirOnlineApp.Services.Analysis
             decimal Pct(Func<Pos, bool> f) => pos.Where(f).Sum(p => p.W);
             var f = d.Findings;
 
-            // 1) La posición más grande (sin contar ETFs de índice amplio, que ya están diversificados)
-            var single = pos.Where(p => !IndexEtfs.Contains(p.Sym)).ToList();
+            // 1) La posición más grande (sin contar ETFs de índice amplio, que ya están diversificados,
+            // ni los FCI (un fondo de ahorro en dólares o money market no "cae 30 %" como una acción)
+            var single = pos.Where(p => !IndexEtfs.Contains(p.Sym) && p.Type != "Fondos (FCI)").ToList();
             var top = single.Count > 0 ? single[0] : pos[0];
             if (pos.Count > 1 && top.W > 25)
             {
@@ -319,7 +321,7 @@ namespace InvertirOnlineApp.Services.Analysis
                 case "CEDEARs": return sector == "Cripto" ? "Cripto" : "Dólar (exterior)";
                 case "Acciones argentinas": return "Acciones argentinas";
                 case "Obligaciones negociables": return "Dólar (Argentina)";
-                case "Fondos (FCI)": return "Fondos (FCI)";
+                case "Fondos (FCI)": return usd ? "Dólar (FCI)" : "Fondos (FCI)";
                 case "Cauciones": return "Pesos tasa fija";
             }
             if (HardDollar.IsMatch(sym) || usd) return "Dólar (Argentina)";

@@ -92,6 +92,19 @@
             C("DOGE", "Dogecoin"), C("AVAX", "Avalanche"), C("LINK", "Chainlink"),
         };
 
+        /// <summary>Más ETFs con CEDEAR en BYMA. No se listan en los grupos para no gastar cupo de precios.</summary>
+        private static readonly Dictionary<string, string> OtrosEtfs = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["GDX"] = "Mineras de oro (VanEck)", ["GDXJ"] = "Mineras de oro chicas (VanEck)", ["SLV"] = "Plata", ["IAU"] = "Oro (iShares)",
+            ["VOO"] = "S&P 500 (Vanguard)", ["IVV"] = "S&P 500 (iShares)", ["VEA"] = "Desarrollados (Vanguard)", ["VWO"] = "Emergentes (Vanguard)",
+            ["IEMG"] = "Emergentes (iShares Core)", ["EWJ"] = "Japón", ["FXI"] = "China grandes empresas", ["KWEB"] = "Internet China",
+            ["INDA"] = "India", ["ARGT"] = "Argentina (Global X)", ["XLK"] = "Tecnología (sector)", ["XLI"] = "Industria (sector)",
+            ["XLY"] = "Consumo discrecional (sector)", ["XLU"] = "Servicios públicos (sector)", ["XLB"] = "Materiales (sector)",
+            ["XLC"] = "Comunicaciones (sector)", ["SMH"] = "Semiconductores (VanEck)", ["URA"] = "Uranio", ["TLT"] = "Bonos del Tesoro de EE.UU. 20+ años",
+            ["HYG"] = "Bonos corporativos de alto rendimiento", ["VNQ"] = "Inmobiliario EE.UU.", ["USO"] = "Petróleo", ["ETHA"] = "Ethereum (iShares)",
+            ["BITO"] = "Bitcoin futuros (ProShares)", ["ACWI"] = "Acciones globales", ["EWW"] = "México", ["ITA"] = "Aeroespacial y defensa",
+        };
+
         private static readonly Dictionary<string, Asset> BySymbol =
             All.ToDictionary(a => a.Symbol, StringComparer.OrdinalIgnoreCase);
 
@@ -117,6 +130,8 @@
             }
             if (BySymbol.TryGetValue(symbol + "/USD", out a)) return a;
             if (symbol.Contains('/')) return new Asset(symbol, symbol, "Cripto", symbol, null, IsCrypto: true);
+            // ETFs con CEDEAR que no están en los grupos: se reconocen como fondos (sin balances propios)
+            if (OtrosEtfs.TryGetValue(symbol, out var etfName)) return E(symbol.ToUpperInvariant(), etfName);
             // Empresas del ranking que no están en el catálogo: mismo nombre y sector que en el ranking
             if (ScreenerUniverse.Find(symbol) is { } e) return new Asset(symbol, e.Name, e.Group, symbol, symbol.Replace('.', '-'));
             return new Asset(symbol, symbol, "Otros", symbol, symbol.Replace('.', '-'));

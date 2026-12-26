@@ -218,6 +218,8 @@ namespace InvertirOnlineApp.Pages
         public InvertirOnlineApp.Services.Analysis.PortfolioAdvisor.Diagnosis? Diagnostico { get; set; }
         /// <summary>La LECAP/BONCAP que más paga hoy (para comparar en el panel de arriba).</summary>
         public InvertirOnlineApp.Services.Data.LetrasService.Letra? MejorLetra { get; set; }
+        /// <summary>Tenencias en dólares que no se pudieron pasar a pesos (no llegó el MEP).</summary>
+        public List<string> UsdSinConvertir { get; set; } = new();
         /// <summary>Dólar MEP (venta) para ver el portafolio en dólares.</summary>
         public decimal? Mep { get; set; }
 
@@ -229,6 +231,8 @@ namespace InvertirOnlineApp.Pages
             await LoadPortfolioAsync();
             try { MejorLetra = (await letrasTask).Letras.OrderByDescending(l => l.Tea).FirstOrDefault(); } catch { MejorLetra = null; }
             try { Mep = (await mepTask).Mep; } catch { Mep = null; }
+            // Las tenencias en dólares (FCI en dólares, bonos comprados en dólares) se pasan a pesos para poder sumarlas
+            UsdSinConvertir = InvertirOnlineApp.Services.PortfolioCurrency.Normalize(PortafolioItems, Mep);
             if (PortafolioItems is { Count: > 0 })
             {
                 try
