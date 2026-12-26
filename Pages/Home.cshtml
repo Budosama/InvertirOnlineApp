@@ -1,10 +1,60 @@
 ﻿@page
 @model InvertirOnlineApp.Pages.HomeModel
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Inicio";
+    var demo = HttpContext.Session.GetString("IsDemo") == "true";
+}
+<link rel="stylesheet" href="~/css/home.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Inicio</h1>
+        <p>Elegí por dónde empezar. Todo lo que ves sale de tu cuenta de IOL y de fuentes públicas (BCRA, SEC).</p>
+    </div>
+</header>
+
+@if (demo)
+{
+    <div class="notice info"><i class="fas fa-flask"></i><div><strong>Estás en modo demo</strong><p>Los datos de la cuenta son de ejemplo. Para ver los tuyos, cerrá sesión e ingresá con tu usuario de IOL.</p></div></div>
 }
 
-<div class="text-center mt-5">
-    <h1>¡Bienvenido a CapitalLoop!</h1>
-    <p>Aquí puedes gestionar tu portafolio de inversión de manera sencilla y eficaz.</p>
+<a class="home-lead" href="/MiPortafolio">
+    <span class="home-lead-txt">
+        <strong>Mi portafolio</strong>
+        <span>Tus tenencias, cuánto ganó cada una y si le está ganando al plazo fijo en los mismos días.</span>
+    </span>
+    <svg viewBox="0 0 220 70" aria-hidden="true" class="home-lead-art">
+        <line x1="0" y1="52" x2="220" y2="30" class="pf" />
+        <polyline points="0,60 25,54 45,58 70,42 95,47 120,30 145,36 170,18 195,24 220,8" class="px" />
+    </svg>
+    <i class="fas fa-arrow-right home-go"></i>
+</a>
+
+<div class="home-groups">
+    <section>
+        <h2>Análisis</h2>
+        <a class="home-item" href="/TecnicalAnalysis">
+            <i class="fas fa-chart-line"></i>
+            <span><strong>Técnico</strong><span>Tendencia, momento y riesgo de cada papel, con stop sugerido.</span></span>
+        </a>
+        <a class="home-item" href="/FundamentalAnalysis">
+            <i class="fas fa-building-columns"></i>
+            <span><strong>Fundamental</strong><span>Balances de la SEC: calidad, deuda, crecimiento y valor razonable.</span></span>
+        </a>
+    </section>
+    <section>
+        <h2>Tasas y macro</h2>
+        <a class="home-item" href="/TasasPlazosFijos">
+            <i class="fas fa-percent"></i>
+            <span><strong>Tasas de bancos</strong><span>La TNA de plazo fijo de cada banco, de mayor a menor.</span></span>
+        </a>
+        <a class="home-item" href="/PlazoFijoCompuesto">
+            <i class="fas fa-calculator"></i>
+            <span><strong>Plazo fijo compuesto</strong><span>Cuánto juntás renovando todos los meses y sumando un aporte.</span></span>
+        </a>
+        <a class="home-item" href="/VariablesEconomicas">
+            <i class="fas fa-landmark"></i>
+            <span><strong>Variables del BCRA</strong><span>Inflación, reservas, tasas y el resto de los indicadores oficiales.</span></span>
+        </a>
+    </section>
 </div>

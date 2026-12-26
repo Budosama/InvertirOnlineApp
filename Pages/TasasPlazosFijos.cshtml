@@ -7,15 +7,23 @@
 
 <script src="~/js/tablas.js"></script>
 
-<h2>TNA Bancos</h2>
+@{ ViewData["Title"] = "Tasas de bancos"; }
+<header class="page-head">
+    <div>
+        <h1>Tasas de bancos</h1>
+        <p>TNA que paga cada banco por un plazo fijo a 30 días para clientes, de mayor a menor.</p>
+    </div>
+</header>
 
 @if (Model.Bancos != null && Model.Bancos.Count > 0)
 {
     var bancosOrdenado = Model.Bancos
         .OrderByDescending(item => item.tnaClientes)
         .ToList();
+    var maxTna = bancosOrdenado.Max(b => b.tnaClientes) ?? 0;
 
-   <table class="table dark-mode">
+   <div class="table-wrap">
+   <table class="table">
         <thead>
             <tr>
                 <th>Entidad</th>
@@ -27,14 +35,20 @@
             {
                 <tr>
                     <td>@item.entidad</td>
-                    <td>@(item.tnaClientes.HasValue ? (item.tnaClientes.Value * 100).ToString("F2") : "-") %</td>          
+                    <td>
+                        @if (item.tnaClientes.HasValue && maxTna > 0)
+                        {
+                            <span class="weight"><i style="width:@((item.tnaClientes.Value / maxTna * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
+                        }
+                        @(item.tnaClientes.HasValue ? (item.tnaClientes.Value * 100).ToString("F2") : "-") %
+                    </td>          
                 </tr>
             }
         </tbody>
     </table>
-
+   </div>
 }
 else
 {
-    <p>No se encontraron datos en el banco.</p>
+    <div class="empty"><strong>No llegaron las tasas</strong>La fuente de tasas de plazo fijo no respondió. Recargá la página en unos minutos.</div>
 }

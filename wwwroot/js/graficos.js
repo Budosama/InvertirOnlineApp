@@ -1,4 +1,4 @@
-﻿function crearGraficoDona(canvasId, labels, data, tiposActivos) {
+function crearGraficoDona(canvasId, labels, data, tiposActivos) {
     const ctx = document.getElementById(canvasId);
 
     if (ctx) {
@@ -14,39 +14,13 @@
         const dataOrdenados = datosOrdenados.map(item => item.value);
         const tiposOrdenados = datosOrdenados.map(item => item.tipo);
 
-        const coloresBase = {
-            "BONOS": "#FFD700",
-            "ACCIONES": "#00FF7F",
-            "LEACAPS": "#FF4500",
-            "CEDEARS": "#1E90FF",
-            "FCI": "#FF0000",
-            "ON": "#FFF000"
-        };
-
-        const generarTonos = (baseColor, cantidad) => {
-            const tonos = [];
-            for (let i = 0; i < cantidad; i++) {
-                const porcentaje = i / (cantidad * 2);
-                tonos.push(aclararColor(baseColor, porcentaje));
-            }
-            return tonos;
-        };
-
-        const aclararColor = (hexColor, porcentaje) => {
-            const num = parseInt(hexColor.slice(1), 16);
-            const r = Math.min(255, Math.floor((num >> 16) * (1 + porcentaje)));
-            const g = Math.min(255, Math.floor(((num >> 8) & 0x00FF) * (1 + porcentaje)));
-            const b = Math.min(255, Math.floor((num & 0x0000FF) * (1 + porcentaje)));
-
-            return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-        };
-
-        const colores = dataOrdenados.map((_, index) => {
-            const tipo = tiposOrdenados[index];
-            const baseColor = coloresBase[tipo] || "#800080";
-            const cantidad = dataOrdenados.filter((_, i) => tiposOrdenados[i] === tipo).length;
-            return generarTonos(baseColor, cantidad)[index % cantidad];
-        });
+        // Paleta del sistema visual (se ajusta al tema claro u oscuro)
+        const dark = document.documentElement.classList.contains('theme-dark');
+        const paleta = dark
+            ? ['#6cb4ee', '#f0b54a', '#3fca8d', '#a78bfa', '#f08a7e', '#4fd1c5', '#93a0b8', '#e879b9', '#c3d66c', '#7d8fe8']
+            : ['#2a76b8', '#c98a1b', '#15825a', '#7c5cc4', '#d0614f', '#1f9e95', '#64748b', '#c2508f', '#7f9a22', '#4c62c9'];
+        const colores = dataOrdenados.map((_, i) => paleta[i % paleta.length]);
+        const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
         new Chart(ctx, {
             type: 'doughnut',
@@ -55,12 +29,17 @@
                 datasets: [{
                     label: 'Tipos Activos',
                     data: dataOrdenados,
-                    borderWidth: 1,
-                    // backgroundColor: colores
+                    borderWidth: 2,
+                    borderColor: css('--c-surface') || '#fff',
+                    hoverOffset: 6,
+                    backgroundColor: colores
                 }]
             },
             options: {
+                cutout: '64%',
+                animation: { animateRotate: true, duration: 900, easing: 'easeOutCubic' },
                 plugins: {
+                    legend: { position: 'bottom', labels: { color: css('--c-muted'), boxWidth: 10, boxHeight: 10, padding: 12, font: { family: 'Archivo', size: 12 } } },
                     tooltip: {
                         callbacks: {
                             label: function (tooltipItem) {

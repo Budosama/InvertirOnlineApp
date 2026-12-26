@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System;
 using RestSharp;
@@ -25,6 +25,8 @@ namespace InvertirOnlineApp.Pages
         }
 
         public string? PortafolioData { get; set; }
+        /// <summary>Motivo por el que no se pudo traer el portafolio de IOL (se muestra arriba de la página).</summary>
+        public string? IolError { get; set; }
         public string? AccessToken { get; set; }
         public string? SimboloSeleccionado { get; set; }
         public List<Activo> PortafolioItems { get; set; } = new List<Activo>(); 
@@ -215,6 +217,17 @@ namespace InvertirOnlineApp.Pages
 
             await OnGetCurrencyValues();
 
+            // Modo demo (solo en desarrollo): no hay token real de IOL.
+            if (HttpContext.Session.GetString("IsDemo") == "true")
+            {
+                var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+                var demoFile = Path.Combine(env.ContentRootPath, "App_Data", "demo", "portafolio.json");
+                if (System.IO.File.Exists(demoFile))
+                    PortafolioItems = JsonSerializer.Deserialize<List<Activo>>(await System.IO.File.ReadAllTextAsync(demoFile)) ?? new();
+                if (!Tna.HasValue) { Tna = 29m; TnaPorMesResult = Tna / 12; TnaPorDiaResult = Tna / 365; }
+                return;
+            }
+
             var tokenJson = HttpContext.Session.GetString("AuthToken"); 
             if (!string.IsNullOrEmpty(tokenJson))
             {
@@ -230,6 +243,14 @@ namespace InvertirOnlineApp.Pages
                     request.AddHeader("Authorization", $"Bearer {accessToken}"); 
 
                     var response = await client.ExecuteAsync(request);
+
+                    if (!response.IsSuccessful)
+                    {
+                        IolError = response.StatusCode == 0
+                            ? "No se pudo conectar con IOL. Probá de nuevo en unos minutos."
+                            : InvertirOnlineApp.Services.Data.IolClient.DescribeError(response.StatusCode);
+                        Console.WriteLine($"IOL portafolio: {(int)response.StatusCode} {response.ErrorMessage}");
+                    }
 
                     if (response.IsSuccessful)
                     {                   

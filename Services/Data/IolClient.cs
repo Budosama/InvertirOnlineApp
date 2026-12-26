@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,6 +21,17 @@ namespace InvertirOnlineApp.Services.Data
         private readonly HttpClient _http;
         private readonly ILogger<IolClient> _log;
 
+        public enum TokenState { None, Valid, Refreshed, Expired }
+
+        // IOL invalida el refresh_token al usarlo: si dos pedidos de la misma sesión renuevan a la vez,
+        // el segundo falla. Por eso se renueva de a uno por sesión, y el token nuevo queda en memoria
+        // para que los pedidos que ya estaban en curso (con la sesión vieja cargada) lo usen.
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> RefreshLocks = new();
+        private static readonly ConcurrentDictionary<string, (string Json, DateTime Obtained)> Latest = new();
+
+        /// <summary>Motivo del último error al consultar IOL (para mostrarlo en pantalla), o null.</summary>
+        public string? LastError { get; private set; }
+
         public IolClient(HttpClient http, ILogger<IolClient> log)
         {
             _http = http;
@@ -35,38 +47,80 @@ namespace InvertirOnlineApp.Services.Data
 
         public static void StoreToken(ISession session, string tokenJson)
         {
+            var now = DateTime.UtcNow;
             session.SetString(SessionToken, tokenJson);
-            session.SetString(SessionObtained, DateTime.UtcNow.ToString("O"));
+            session.SetString(SessionObtained, now.ToString("O"));
+            Latest[session.Id] = (tokenJson, now);
         }
+
+        public static void Forget(ISession session) => Latest.TryRemove(session.Id, out _);
 
         /// <summary>Devuelve un access_token vigente (renovándolo si hace falta) o null.</summary>
-        public async Task<string?> GetAccessTokenAsync(HttpContext ctx)
+        public async Task<string?> GetAccessTokenAsync(HttpContext ctx) => (await GetTokenAsync(ctx)).Token;
+
+        /// <summary>
+        /// Token vigente y su estado. <see cref="TokenState.Expired"/> = venció y no se pudo renovar:
+        /// hay que volver a iniciar sesión (antes la app seguía con el token vencido y todo salía vacío).
+        /// </summary>
+        public async Task<(string? Token, TokenState State)> GetTokenAsync(HttpContext ctx)
         {
-            if (ctx.Session.GetString("IsDemo") == "true") return null;
-            var json = ctx.Session.GetString(SessionToken);
-            if (string.IsNullOrEmpty(json)) return null;
+            if (ctx.Session.GetString("IsDemo") == "true") return (null, TokenState.None);
+            var (json, obtained) = Current(ctx.Session);
+            var token = Parse(json);
+            if (token == null) return (null, TokenState.None);
+            if (!IsExpiring(token, obtained)) return (token.AccessToken, TokenState.Valid);
 
-            IolToken? token;
-            try { token = JsonSerializer.Deserialize<IolToken>(json); }
-            catch { return null; }
-            if (string.IsNullOrEmpty(token?.AccessToken)) return null;
-
-            var obtainedRaw = ctx.Session.GetString(SessionObtained);
-            var obtained = DateTime.TryParse(obtainedRaw, null, DateTimeStyles.RoundtripKind, out var o) ? o : DateTime.MinValue;
-            var lifetime = TimeSpan.FromSeconds(token.ExpiresIn > 0 ? token.ExpiresIn : 900);
-            bool expiring = DateTime.UtcNow > obtained + lifetime - TimeSpan.FromSeconds(60);
-
-            if (expiring && !string.IsNullOrEmpty(token.RefreshToken))
+            var gate = RefreshLocks.GetOrAdd(ctx.Session.Id, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
             {
-                var refreshed = await RefreshAsync(token.RefreshToken);
-                if (refreshed != null)
+                // Otro pedido pudo haberlo renovado mientras esperábamos.
+                (json, obtained) = Current(ctx.Session);
+                token = Parse(json);
+                if (token == null) return (null, TokenState.None);
+                if (!IsExpiring(token, obtained))
                 {
-                    StoreToken(ctx.Session, refreshed);
-                    return JsonSerializer.Deserialize<IolToken>(refreshed)?.AccessToken;
+                    StoreToken(ctx.Session, json!); // deja la sesión de este pedido al día
+                    return (token.AccessToken, TokenState.Refreshed);
                 }
+                if (!string.IsNullOrEmpty(token.RefreshToken))
+                {
+                    var refreshed = await RefreshAsync(token.RefreshToken);
+                    var fresh = Parse(refreshed);
+                    if (fresh != null)
+                    {
+                        StoreToken(ctx.Session, refreshed!);
+                        return (fresh.AccessToken, TokenState.Refreshed);
+                    }
+                }
+                // Venció del todo (no solo "por vencer") y no se pudo renovar.
+                bool dead = DateTime.UtcNow > obtained + Lifetime(token);
+                return (token.AccessToken, dead ? TokenState.Expired : TokenState.Valid);
             }
-            return token.AccessToken;
+            finally { gate.Release(); }
         }
+
+        private static (string? Json, DateTime Obtained) Current(ISession session)
+        {
+            var json = session.GetString(SessionToken);
+            var obtained = DateTime.TryParse(session.GetString(SessionObtained), null, DateTimeStyles.RoundtripKind, out var o) ? o : DateTime.MinValue;
+            if (Latest.TryGetValue(session.Id, out var mem) && mem.Obtained > obtained) return (mem.Json, mem.Obtained);
+            return (json, obtained);
+        }
+
+        private static IolToken? Parse(string? json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                var t = JsonSerializer.Deserialize<IolToken>(json);
+                return string.IsNullOrEmpty(t?.AccessToken) ? null : t;
+            }
+            catch { return null; }
+        }
+
+        private static TimeSpan Lifetime(IolToken t) => TimeSpan.FromSeconds(t.ExpiresIn > 0 ? t.ExpiresIn : 900);
+        private static bool IsExpiring(IolToken t, DateTime obtained) => DateTime.UtcNow > obtained + Lifetime(t) - TimeSpan.FromSeconds(60);
 
         private async Task<string?> RefreshAsync(string refreshToken)
         {
@@ -80,7 +134,7 @@ namespace InvertirOnlineApp.Services.Data
                 var resp = await _http.PostAsync($"{BaseUrl}/token", body);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    _log.LogWarning("IOL no renovó el token: {Status}", resp.StatusCode);
+                    _log.LogWarning("IOL no renovó el token: {Status} {Body}", resp.StatusCode, await resp.Content.ReadAsStringAsync());
                     return null;
                 }
                 return await resp.Content.ReadAsStringAsync();
@@ -96,14 +150,32 @@ namespace InvertirOnlineApp.Services.Data
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
-            var resp = await _http.SendAsync(req);
+            HttpResponseMessage resp;
+            try { resp = await _http.SendAsync(req); }
+            catch (Exception ex)
+            {
+                LastError = "No se pudo conectar con IOL. Probá de nuevo en unos minutos.";
+                _log.LogWarning(ex, "IOL {Path} no respondió", path);
+                return null;
+            }
             if (!resp.IsSuccessStatusCode)
             {
+                LastError = DescribeError(resp.StatusCode);
                 _log.LogWarning("IOL {Path} respondió {Status}", path, resp.StatusCode);
                 return null;
             }
+            LastError = null;
             return await resp.Content.ReadAsStringAsync();
         }
+
+        /// <summary>Texto para el usuario según el código de error de IOL.</summary>
+        public static string DescribeError(System.Net.HttpStatusCode status) => (int)status switch
+        {
+            401 or 403 => "IOL rechazó la sesión (token vencido o sin permiso). Cerrá sesión y volvé a entrar.",
+            429 => "IOL limitó las consultas por un rato. Esperá unos minutos y recargá.",
+            >= 500 => $"IOL no está respondiendo bien (error {(int)status}). Suele ser un problema temporal de su lado.",
+            _ => $"IOL respondió con un error ({(int)status}).",
+        };
 
         public async Task<PortafolioResponse?> GetPortfolioAsync(string accessToken)
         {

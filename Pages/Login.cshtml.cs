@@ -84,6 +84,7 @@ public class LoginModel : PageModel
 
     public IActionResult OnGetLogout()
     {
+        IolClient.Forget(HttpContext.Session);
         HttpContext.Session.Clear(); // Elimina el token y cualquier dato de la sesión
         return RedirectToPage("/Login"); // Redirige a la página de inicio de sesión
     }

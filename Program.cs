@@ -73,7 +73,18 @@ app.Use(async (context, next) =>
     // Renueva el token de IOL si está por vencer (dura ~15 min). Así todas las páginas
     // leen de la sesión un token vigente sin tener que cambiar cada una.
     if (!context.Request.Path.StartsWithSegments("/Login"))
-        await context.RequestServices.GetRequiredService<IolClient>().GetAccessTokenAsync(context);
+    {
+        var (_, state) = await context.RequestServices.GetRequiredService<IolClient>().GetTokenAsync(context);
+        if (state == IolClient.TokenState.Expired)
+        {
+            // Venció y IOL no lo renovó: mejor pedir login que mostrar todo vacío.
+            IolClient.Forget(context.Session);
+            context.Session.Clear();
+            if (context.Request.Query.ContainsKey("handler")) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            context.Response.Redirect("/Login?expired=1");
+            return;
+        }
+    }
     await next();
 });
 

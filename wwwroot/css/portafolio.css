@@ -1,0 +1,67 @@
+/* Mi portafolio: el total y la regla "contra el plazo fijo" */
+
+.section-title { font-size: var(--fs-lg); font-weight: 720; font-stretch: 110%; margin: 2rem 0 .8rem; }
+
+.pf-hero {
+    display: grid; grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr); gap: 0;
+    background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); margin-bottom: 1.25rem; overflow: hidden;
+}
+.pf-total { padding: 1.6rem 1.6rem 1.4rem; border-right: 1px solid var(--c-line); background: var(--c-surface-2); display: flex; flex-direction: column; }
+.pf-total .k { font-size: var(--fs-sm); color: var(--c-muted); }
+.pf-total .big {
+    display: block; margin: .25rem 0 1.4rem; font-size: clamp(1.9rem, 2.7vw, 2.75rem); line-height: 1; font-weight: 800;
+    font-stretch: 112%; letter-spacing: -.03em; white-space: nowrap;
+}
+.pf-facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.2rem; }
+.pf-facts dt { font-size: var(--fs-xs); color: var(--c-muted); font-weight: 500; }
+.pf-facts dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; }
+.pf-facts dd small { display: block; font-weight: 600; font-size: .85rem; }
+
+.pf-ruler { padding: 1.4rem 1.6rem 1.3rem; min-width: 0; }
+.pf-ruler h2 { font-size: var(--fs-md); font-weight: 700; font-stretch: 105%; margin: 0 0 .7rem; }
+.ruler { position: relative; display: grid; gap: 5px; margin: .4rem 0 1rem; }
+.r-row { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) 4.2rem; align-items: center; gap: .8rem; font-size: var(--fs-sm); }
+.r-sym { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-val { text-align: right; font-weight: 650; color: var(--cat); }
+.r-track { position: relative; height: 14px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--c-line) 55%, transparent); }
+.r-track::before { content: ""; position: absolute; left: var(--z); top: -3px; bottom: -3px; width: 1px; background: var(--c-line-strong); }
+.r-bar {
+    position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--cat);
+    transform-origin: left center; animation: grow .7s var(--ease) both; animation-delay: var(--d, 0ms);
+}
+.r-bar.neg { transform-origin: right center; }
+.r-pf { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--c-text); border-radius: 1px; opacity: .85; }
+@keyframes grow { from { transform: scaleX(0); } }
+.r-row.loss { --cat: var(--c-loss); } .r-row.under { --cat: var(--c-warn); }
+.r-row.gain { --cat: var(--c-gain); } .r-row.double { --cat: var(--c-double); }
+.r-row:hover .r-track { background: color-mix(in srgb, var(--c-line) 90%, transparent); }
+
+.pf-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .9rem; align-items: end; margin-bottom: 1.1rem; }
+.pf-form label { display: block; }
+
+.pf-summary { padding: 1.4rem 0 0; }
+.pf-summary-head { display: flex; align-items: baseline; justify-content: space-between; margin: 1rem 0 .8rem; }
+.pf-summary-head h2 { margin: 0; font-size: var(--fs-xl); }
+.pf-summary-head span { color: var(--c-muted); font-size: var(--fs-sm); }
+.pf-summary .stat-row small { font-size: .8rem; font-weight: 600; }
+
+.pf-mix { display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); gap: 1.25rem; align-items: center; margin-top: 1.25rem; }
+.pf-mix-chart { max-width: 20rem; width: 100%; margin: 0 auto; }
+.pf-mix .table-wrap { margin: 0; }
+.weight { display: inline-block; width: 4rem; height: 6px; border-radius: 3px; background: var(--c-line); margin-right: .5rem; vertical-align: middle; overflow: hidden; }
+.weight i { display: block; height: 100%; background: var(--c-accent); }
+
+.pf-donuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1rem; }
+.pf-donuts figure { margin: 0; padding: 1rem; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); }
+.pf-donuts figcaption { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: .6rem; }
+.pf-donuts figcaption span { color: var(--c-muted); font-weight: 600; }
+
+@media (max-width: 991.98px) {
+    .pf-hero { grid-template-columns: 1fr; }
+    .pf-total { border-right: 0; border-bottom: 1px solid var(--c-line); }
+    .pf-mix { grid-template-columns: 1fr; }
+}
+@media (max-width: 575.98px) {
+    .pf-form { grid-template-columns: 1fr; }
+    .r-row { grid-template-columns: 3.8rem minmax(0, 1fr) 3.6rem; gap: .5rem; }
+}

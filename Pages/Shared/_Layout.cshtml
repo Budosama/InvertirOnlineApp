@@ -1,80 +1,78 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+﻿@{
+    var current = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    string Cur(string p) => string.Equals(current, p, StringComparison.OrdinalIgnoreCase) ? "page" : "false";
+}
+<!DOCTYPE html>
+<html lang="es">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CapitalLoop</title>
+    <title>@ViewData["Title"] · CapitalLoop</title>
+    <script>
+        // Tema antes de pintar, para que no parpadee
+        (function () {
+            var saved = null; try { saved = localStorage.getItem('darkMode'); } catch (e) { }
+            var dark = saved ? saved === 'enabled' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (dark) document.documentElement.classList.add('theme-dark');
+        })();
+    </script>
+    <link rel="preload" href="/lib/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/InvertirOnlineApp.styles.css" asp-append-version="true" />
 </head>
-<body class="@("dark-mode")">
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow fixed-top mb-3">
-            <div class="container">
-                <a class="navbar-brand text-nowrap" href="/Home">CapitalLoop</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/MiPortafolio">Mi Portafolio</a>
-                        </li>
-                     @*    <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Operaciones">Operaciones</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Cotizaciones">Cotizaciones</a>
-                        </li> *@
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/TasasPlazosFijos">TNA Bancos</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/PlazoFijoCompuesto">Calculadora PFC</a>
-                        </li>  
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/VariablesEconomicas">Variables Económicas</a>
-                        </li>    
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/FundamentalAnalysis">Análisis fundamental</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/TecnicalAnalysis">Análisis técnico</a>
-                        </li>
-                    </ul>
-                    <div class="ml-auto">
-                        <label class="switch">
-                            <input type="checkbox" id="darkModeToggle">
-                            <span class="slider">
-                                <span class="icon" id="modeIcon">🌞</span>
-                            </span>
-                        </label>
-                    </div>
-                    <div class="ml-auto">
-                        <a class="nav-link text-dark" href="/Login?handler=Logout">Cerrar Sesión</a>
-                    </div>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container mt-4">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2025 - CapitalLoop - <a asp-area="" asp-page="/Home">Home</a>
+<body>
+    <script>if (document.documentElement.classList.contains('theme-dark')) document.body.classList.add('dark-mode');</script>
+    <div class="shell">
+        <div class="topbar">
+            <button type="button" id="railOpen" aria-label="Abrir menú" aria-controls="rail" aria-expanded="false"><i class="fas fa-bars"></i></button>
+            <a class="rail-brand" href="/Home">CapitalLoop</a>
         </div>
-    </footer>
+
+        <aside class="rail" id="rail" aria-label="Navegación principal">
+            <a class="rail-brand" href="/Home">
+                <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+                    <circle cx="13" cy="13" r="10.5" fill="none" stroke="#6cb4ee" stroke-width="2.5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-60 13 13)" />
+                    <path d="M7.5 16.5l3.5-3.5 2.5 2 5-5.5" fill="none" stroke="#f0b54a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                CapitalLoop
+            </a>
+            <nav class="rail-nav">
+                <a class="rail-link" href="/Home" aria-current="@Cur("/Home")"><i class="fas fa-house"></i>Inicio</a>
+                <a class="rail-link" href="/MiPortafolio" aria-current="@Cur("/MiPortafolio")"><i class="fas fa-wallet"></i>Mi portafolio</a>
+
+                <div class="rail-group">Análisis</div>
+                <a class="rail-link" href="/TecnicalAnalysis" aria-current="@Cur("/TecnicalAnalysis")"><i class="fas fa-chart-line"></i>Técnico</a>
+                <a class="rail-link" href="/FundamentalAnalysis" aria-current="@Cur("/FundamentalAnalysis")"><i class="fas fa-building-columns"></i>Fundamental</a>
+
+                <div class="rail-group">Tasas y macro</div>
+                <a class="rail-link" href="/TasasPlazosFijos" aria-current="@Cur("/TasasPlazosFijos")"><i class="fas fa-percent"></i>Tasas de bancos</a>
+                <a class="rail-link" href="/PlazoFijoCompuesto" aria-current="@Cur("/PlazoFijoCompuesto")"><i class="fas fa-calculator"></i>Plazo fijo compuesto</a>
+                <a class="rail-link" href="/VariablesEconomicas" aria-current="@Cur("/VariablesEconomicas")"><i class="fas fa-landmark"></i>Variables del BCRA</a>
+            </nav>
+            <div class="rail-foot">
+                <label class="rail-link theme-switch">
+                    <span class="lbl"><i class="fas fa-moon" id="modeIcon"></i>Tema oscuro</span>
+                    <input type="checkbox" id="darkModeToggle" />
+                    <span class="knob" aria-hidden="true"></span>
+                </label>
+                <a class="rail-link" href="/Login?handler=Logout"><i class="fas fa-arrow-right-from-bracket"></i>Cerrar sesión</a>
+            </div>
+        </aside>
+        <div class="rail-scrim" id="railScrim"></div>
+
+        <div class="page">
+            <main role="main">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
 
     @await RenderSectionAsync("Scripts", required: false)
 </body>

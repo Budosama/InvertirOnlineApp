@@ -99,11 +99,11 @@
             <div class="an-card c8">
                 <h2>Precio <small>velas diarias, último año</small></h2>
                 <div class="an-legend">
-                    <span><i style="background:#f59e0b"></i>Media 50</span>
-                    <span><i style="background:#a78bfa"></i>Media 200</span>
-                    <span><i style="background:#64748b"></i>Bandas de Bollinger</span>
-                    <span><i style="background:#34d399"></i>Soporte</span>
-                    <span><i style="background:#f87171"></i>Resistencia / stop</span>
+                    <span><i style="background:var(--c-s1)"></i>Media 50</span>
+                    <span><i style="background:var(--c-s2)"></i>Media 200</span>
+                    <span><i style="background:var(--c-s3)"></i>Bandas de Bollinger</span>
+                    <span><i style="background:var(--c-gain)"></i>Soporte</span>
+                    <span><i style="background:var(--c-loss)"></i>Resistencia / stop</span>
                 </div>
                 <div id="chMain" class="an-chart main"></div>
                 <div class="an-small an-muted mt-2">RSI (14)</div>
@@ -241,10 +241,10 @@ else
             const res = @Html.Raw(JsonSerializer.Serialize(r.Resistances));
             const stop = @Html.Raw(JsonSerializer.Serialize(r.StopLoss));
             const base = {
-                layout: { background: { color: 'transparent' }, textColor: '#8b97b3', fontSize: 11 },
-                grid: { vertLines: { color: 'rgba(36,49,79,.5)' }, horzLines: { color: 'rgba(36,49,79,.5)' } },
-                rightPriceScale: { borderColor: '#24314f' },
-                timeScale: { borderColor: '#24314f' },
+                layout: { background: { color: 'transparent' }, textColor: tc('--c-muted'), fontSize: 11, fontFamily: 'Archivo, sans-serif' },
+                grid: { vertLines: { color: tc('--c-line') }, horzLines: { color: tc('--c-line') } },
+                rightPriceScale: { borderColor: tc('--c-line-strong') },
+                timeScale: { borderColor: tc('--c-line-strong') },
                 crosshair: { mode: 0 },
                 localization: { locale: 'es-AR' },
             };
@@ -252,34 +252,34 @@ else
 
             const el = document.getElementById('chMain');
             const main = LightweightCharts.createChart(el, { ...base, height: el.clientHeight });
-            const candles = main.addCandlestickSeries({ upColor: '#34d399', downColor: '#f87171', borderVisible: false, wickUpColor: '#34d399', wickDownColor: '#f87171' });
+            const candles = main.addCandlestickSeries({ upColor: tc('--c-gain'), downColor: tc('--c-loss'), borderVisible: false, wickUpColor: tc('--c-gain'), wickDownColor: tc('--c-loss') });
             candles.setData(c.dates.map((t, i) => ({ time: t, open: c.open[i], high: c.high[i], low: c.low[i], close: c.close[i] })));
             const thin = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-            main.addLineSeries({ ...thin, color: '#64748b', lineStyle: 2 }).setData(line(c.bollUpper));
-            main.addLineSeries({ ...thin, color: '#64748b', lineStyle: 2 }).setData(line(c.bollLower));
-            main.addLineSeries({ ...thin, lineWidth: 2, color: '#f59e0b' }).setData(line(c.sma50));
-            main.addLineSeries({ ...thin, lineWidth: 2, color: '#a78bfa' }).setData(line(c.sma200));
+            main.addLineSeries({ ...thin, color: tc('--c-s3'), lineStyle: 2 }).setData(line(c.bollUpper));
+            main.addLineSeries({ ...thin, color: tc('--c-s3'), lineStyle: 2 }).setData(line(c.bollLower));
+            main.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-s1') }).setData(line(c.sma50));
+            main.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-s2') }).setData(line(c.sma200));
             if (c.volume.some(v => v > 0)) {
                 const vol = main.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
                 main.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-                vol.setData(c.dates.map((t, i) => ({ time: t, value: c.volume[i], color: c.close[i] >= c.open[i] ? 'rgba(52,211,153,.35)' : 'rgba(248,113,113,.35)' })));
+                vol.setData(c.dates.map((t, i) => ({ time: t, value: c.volume[i], color: c.close[i] >= c.open[i] ? alpha(tc('--c-gain'), .35) : alpha(tc('--c-loss'), .35) })));
             }
-            sup.forEach(p => candles.createPriceLine({ price: p, color: '#34d399', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'soporte' }));
-            res.forEach(p => candles.createPriceLine({ price: p, color: '#f87171', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'resist.' }));
-            if (stop) candles.createPriceLine({ price: stop, color: '#f87171', lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'stop' });
+            sup.forEach(p => candles.createPriceLine({ price: p, color: tc('--c-gain'), lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'soporte' }));
+            res.forEach(p => candles.createPriceLine({ price: p, color: tc('--c-loss'), lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'resist.' }));
+            if (stop) candles.createPriceLine({ price: stop, color: tc('--c-loss'), lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'stop' });
 
             const rEl = document.getElementById('chRsi');
             const rsi = LightweightCharts.createChart(rEl, { ...base, height: rEl.clientHeight });
-            const rs = rsi.addLineSeries({ ...thin, lineWidth: 2, color: '#60a5fa', lastValueVisible: true });
+            const rs = rsi.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-accent'), lastValueVisible: true });
             rs.setData(line(c.rsi));
-            [70, 30].forEach(v => rs.createPriceLine({ price: v, color: '#475569', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+            [70, 30].forEach(v => rs.createPriceLine({ price: v, color: tc('--c-line-strong'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
 
             const mEl = document.getElementById('chMacd');
             const macd = LightweightCharts.createChart(mEl, { ...base, height: mEl.clientHeight });
             macd.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }).setData(
-                c.macdHist.map((v, i) => v === null ? { time: c.dates[i] } : { time: c.dates[i], value: v, color: v >= 0 ? 'rgba(52,211,153,.6)' : 'rgba(248,113,113,.6)' }));
-            macd.addLineSeries({ ...thin, lineWidth: 2, color: '#60a5fa' }).setData(line(c.macd));
-            macd.addLineSeries({ ...thin, lineWidth: 1, color: '#f59e0b' }).setData(line(c.macdSignal));
+                c.macdHist.map((v, i) => v === null ? { time: c.dates[i] } : { time: c.dates[i], value: v, color: v >= 0 ? alpha(tc('--c-gain'), .6) : alpha(tc('--c-loss'), .6) }));
+            macd.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-accent') }).setData(line(c.macd));
+            macd.addLineSeries({ ...thin, lineWidth: 1, color: tc('--c-s1') }).setData(line(c.macdSignal));
 
             const charts = [main, rsi, macd];
             charts.forEach(ch => ch.timeScale().fitContent());

@@ -1,19 +1,23 @@
 ﻿@page
 @model InvertirOnlineApp.Pages.OperacionesModel
 
-<link rel="stylesheet" href="~/css/color.css" />
-<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 <script src="~/js/tablas.js"></script>
 <script src="~/js/operaciones.js"></script>
 
-<h2>Operaciones</h2>
+@{ ViewData["Title"] = "Operaciones"; }
+<header class="page-head">
+    <div>
+        <h1>Operaciones</h1>
+        <p>Tus órdenes en IOL. Filtrá por estado, tipo y fechas.</p>
+    </div>
+</header>
 
 <div class="card mb-2">
     <div class="card-body">
-        <form method="get" class="form-inline">
+        <form method="get" class="d-flex flex-wrap gap-3 align-items-end">
             <div class="form-group mb-2">
                 <label for="filtroEstado" class="mr-2">Estado:</label>
                 <select id="filtroEstado" name="filtroEstado" class="form-control">
@@ -51,7 +55,7 @@
         </form>
 
         <div class="form-group mt-3 mr-4 mb-0 d-flex justify-content-end">
-            <input type="text" id="filtroGenerico" class="form-control" placeholder="Buscar..." style="width: 200px;">
+            <input type="text" id="filtroGenerico" class="form-control" placeholder="Buscar" style="width: 200px;">
         </div>
     </div>
 </div>
@@ -63,7 +67,8 @@
         .OrderByDescending(op => op.montoOperado)
         .ToList();
 
-    <table class="table dark-mode" id="tablaOperaciones">
+    <div class="table-wrap">
+    <table class="table" id="tablaOperaciones">
         <thead>
             <tr>
                 <th>Fecha Orden</th>
@@ -90,8 +95,9 @@
             }
         </tbody>
     </table>
+    </div>
 }
 else
 {
-    <p>No se encontraron datos en las operaciones.</p>
+    <div class="empty"><strong>No hay operaciones en ese rango</strong>Ampliá las fechas o cambiá el estado.</div>
 }

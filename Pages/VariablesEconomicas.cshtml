@@ -7,7 +7,13 @@
 
 <script src="~/js/tablas.js"></script>
 
-<h2>Variables Economicas</h2>
+@{ ViewData["Title"] = "Variables del BCRA"; }
+<header class="page-head">
+    <div>
+        <h1>Variables del BCRA</h1>
+        <p>Último valor informado de cada serie oficial. Tocá un encabezado para ordenar.</p>
+    </div>
+</header>
 
 @if (Model.VariablesEconomicas != null && Model.VariablesEconomicas.Count > 0)
 {
@@ -15,7 +21,8 @@
         .OrderByDescending(item => item.descripcion)
         .ToList();
 
-   <table class="table dark-mode">
+   <div class="table-wrap">
+   <table class="table">
         <thead>
             <tr>
                 <th>Id</th>  
@@ -36,9 +43,9 @@
             }
         </tbody>
     </table>
-
+   </div>
 }
 else
 {
-    <p>No se encontraron datos en el banco.</p>
+    <div class="empty"><strong>No llegaron los datos del BCRA</strong>La API del Banco Central no respondió. Recargá la página en unos minutos.</div>
 }

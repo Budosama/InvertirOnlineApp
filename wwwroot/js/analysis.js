@@ -1,3 +1,10 @@
+/** Color del sistema visual (variables CSS del sitio). */
+function tc(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+/** Mismo color con transparencia (acepta #rrggbb). */
+function alpha(hex, a) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return hex;
+    const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
 // Utilidades compartidas de Análisis técnico y fundamental.
 window.An = (function () {
     const nf = (d) => new Intl.NumberFormat('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });

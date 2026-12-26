@@ -316,20 +316,20 @@ else
                 data: {
                     labels: h.map(x => x.year),
                     datasets: [
-                        { label: 'Ventas', data: h.map(x => scale(x.revenue)), backgroundColor: 'rgba(96,165,250,.75)', borderRadius: 4 },
-                        { label: 'Ganancia neta', data: h.map(x => scale(x.netIncome)), backgroundColor: 'rgba(52,211,153,.75)', borderRadius: 4 },
-                        { label: 'Flujo libre', data: h.map(x => scale(x.freeCashFlow)), backgroundColor: 'rgba(245,158,11,.75)', borderRadius: 4 },
+                        { label: 'Ventas', data: h.map(x => scale(x.revenue)), backgroundColor: tc('--c-accent'), borderRadius: 4 },
+                        { label: 'Ganancia neta', data: h.map(x => scale(x.netIncome)), backgroundColor: tc('--c-gain'), borderRadius: 4 },
+                        { label: 'Flujo libre', data: h.map(x => scale(x.freeCashFlow)), backgroundColor: tc('--c-s1'), borderRadius: 4 },
                     ],
                 },
                 options: {
                     maintainAspectRatio: false,
                     plugins: {
-                        legend: { labels: { color: '#8b97b3' } },
+                        legend: { labels: { color: tc('--c-muted') } },
                         tooltip: { callbacks: { label: c => `${c.dataset.label}: ${An.num(c.raw, 2)} mil M` } },
                     },
                     scales: {
-                        x: { ticks: { color: '#8b97b3' }, grid: { display: false } },
-                        y: { ticks: { color: '#8b97b3', callback: v => An.num(v, 0) + ' mil M' }, grid: { color: 'rgba(36,49,79,.6)' } },
+                        x: { ticks: { color: tc('--c-muted') }, grid: { display: false } },
+                        y: { ticks: { color: tc('--c-muted'), callback: v => An.num(v, 0) + ' mil M' }, grid: { color: tc('--c-line') } },
                     },
                 },
             });

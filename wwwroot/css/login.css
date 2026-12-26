@@ -1,108 +1,37 @@
-/* Fondo general */
-body.login-body {
-  margin: 0;
-  padding: 0;
-  font-family: 'Arial', sans-serif;
-  background: linear-gradient(to right, #6a11cb, #2575fc);
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: #fff;
-  overflow: hidden;
-  position: relative;
-}
+/* Pantalla de ingreso: a la izquierda la idea de la app (precio contra la recta del plazo fijo), a la derecha el formulario */
+body.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(22rem, .85fr); background: var(--c-surface); }
 
-/* Overlay para añadir un efecto sutil de desenfoque */
-.overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image: url('/img/fondoLogin.jpg'); /* Imagen de fondo */
-  background-size: cover;
-  background-position: center;
-  filter: blur(5px);
-  z-index: 1;
+.login-art {
+    position: relative; overflow: hidden; background: #17223a; color: #e4e9f2;
+    display: flex; flex-direction: column; justify-content: space-between; padding: clamp(2rem, 5vw, 4rem);
 }
+.login-brand { font-weight: 850; font-stretch: 125%; font-size: clamp(2.6rem, 6vw, 4.6rem); line-height: .95; letter-spacing: -.035em; color: #fff; }
+.login-tag { max-width: 30ch; font-size: var(--fs-lg); line-height: 1.4; color: #c9d3e3; margin: 0; }
+.login-chart { width: 100%; height: auto; max-height: 46vh; overflow: visible; }
+.login-chart .price { fill: none; stroke: #6cb4ee; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.8s .2s cubic-bezier(.45, .05, .25, 1) forwards; }
+.login-chart .pf-line { stroke: #f0b54a; stroke-width: 2; stroke-dasharray: 6 7; opacity: 0; animation: fade .6s .1s forwards; }
+.login-chart .dot { fill: #6cb4ee; opacity: 0; transform-origin: 600px 52px; animation: pop .4s 1.95s cubic-bezier(.3, 1.6, .5, 1) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: .85; } }
+@keyframes pop { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 
-/* Contenedor de login */
-.login-container {
-  position: relative;
-  z-index: 2;
-  max-width: 400px;
-  background: rgba(255, 255, 255, 0.9);
-  padding: 30px;
-  border-radius: 15px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
-  text-align: center;
-  color: #4c2a85;
-}
+.login-panel { display: grid; place-items: center; padding: 2rem 1.5rem; background: var(--c-surface); }
+.login-form { width: 100%; max-width: 23rem; display: grid; }
+.login-form h1 { font-size: var(--fs-3xl); font-weight: 800; font-stretch: 120%; margin: 0 0 .4rem; letter-spacing: -.025em; }
+.login-form .lead { color: var(--c-muted); font-size: var(--fs-sm); margin: 0 0 1.6rem; }
+.login-form label { margin-top: .9rem; }
+.login-form .form-control { width: 100%; box-sizing: border-box; padding: .7rem .85rem; font-size: 1rem; }
+.login-form .btn { margin-top: 1.6rem; padding: .75rem 1rem; font-size: 1rem; border: 0; cursor: pointer; }
+.login-form .btn:disabled { opacity: .7; cursor: progress; }
+.login-form .notice { margin: 0 0 .6rem; }
+.login-foot { margin: 1.4rem 0 0; font-size: var(--fs-sm); color: var(--c-muted); }
 
-/* Títulos */
-.login-title {
-  font-size: 1.8rem;
-  margin-bottom: 10px;
+@media (max-width: 860px) {
+    body.login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .login-art { padding: 1.6rem 1.4rem 1.2rem; gap: 1rem; }
+    .login-brand { font-size: 2.2rem; }
+    .login-chart { height: 120px; min-height: 0; }
+    .login-tag { font-size: var(--fs-md); }
 }
-
-.login-subtitle {
-  font-size: 1rem;
-  margin-bottom: 20px;
-  color: #666;
-}
-
-/* Formulario */
-.login-form .form-group {
-  margin-bottom: 15px;
-  text-align: left;
-}
-
-.form-control {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #c2b8d9;
-  border-radius: 5px;
-  outline: none;
-  font-size: 1rem;
-}
-
-.form-control:focus {
-  border-color: #4c2a85;
-  box-shadow: 0 0 5px rgba(76, 42, 133, 0.3);
-}
-
-/* Botón de envío */
-.btn-submit {
-  background: linear-gradient(to right, #6a11cb, #2575fc);
-  color: white;
-  padding: 12px;
-  border: none;
-  border-radius: 30px;
-  cursor: pointer;
-  width: 100%;
-  font-size: 1rem;
-  font-weight: bold;
-  transition: all 0.3s ease;
-}
-
-.btn-submit:hover {
-  background: linear-gradient(to right, #4a0ca3, #1a5cbf);
-  transform: scale(1.05);
-}
-
-/* Footer */
-.login-footer {
-  margin-top: 20px;
-  font-size: 0.9rem;
-}
-
-.signup-link {
-  color: #6a11cb;
-  text-decoration: none;
-  font-weight: bold;
-}
-
-.signup-link:hover {
-  text-decoration: underline;
-}
+html.theme-dark .login-art { background: #111a2c; border-right: 1px solid var(--c-line); }
