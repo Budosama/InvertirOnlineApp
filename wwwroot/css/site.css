@@ -392,3 +392,8 @@ body.estado-solo { display: grid; place-items: center; min-height: 100vh; paddin
 .rk-search-lite i { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); color: var(--c-muted); font-size: .8rem; }
 .rk-search-lite input { padding-left: 2.1rem; }
 .estado-actions .btn, .estado-actions .btn-ghost { font-size: .95rem; padding: .55rem 1.1rem; }
+
+.section-title { font-size: var(--fs-lg); font-weight: 720; font-stretch: 110%; margin: 2rem 0 .8rem; }
+.page-foot { margin-top: 1rem; max-width: 95ch; font-size: var(--fs-xs); color: var(--c-muted); line-height: 1.6; }
+.page-actions { flex-wrap: wrap; }
+.pf-export { display: inline-flex; gap: .5rem; }

@@ -51,6 +51,51 @@
     </div>
 }
 
+<section class="panel pf-compare">
+    <h2>Con qué se compara</h2>
+    <form method="post" class="pf-form">
+        <div>
+            <label for="banco">Banco</label>
+            <select id="banco" name="banco" class="form-control">
+                @foreach (var banco in Model.Bancos)
+                {
+                    var sel = banco.tnaClientes.HasValue && Model.Tna.HasValue && Math.Abs((decimal)banco.tnaClientes.Value * 100 - Model.Tna.Value) < 0.005m;
+                    <option value="@banco.tnaClientes" selected="@sel">@banco.entidad (@((banco.tnaClientes * 100)?.ToString("0.##", ar)) %)</option>
+                }
+            </select>
+            @if (Model.Bancos.Count == 0)
+            {
+                <small class="field-hint">No llegaron las tasas de los bancos. Escribí la TNA a mano.</small>
+            }
+        </div>
+        <div>
+            <label for="tna">TNA del plazo fijo (%)</label>
+            <input type="number" id="tna" name="Tna" class="form-control" step="0.01" min="0" inputmode="decimal" value="@Model.Tna?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <button type="submit" class="btn btn-primary">Recalcular</button>
+    </form>
+    <div class="stat-row">
+        <div><span class="k">TNA</span><span class="v">@(Model.Tna.HasValue ? Model.Tna.Value.ToString("F2", ar) + " %" : "—")</span></div>
+        <div><span class="k">Tasa mensual</span><span class="v">@(Model.TnaPorMesResult.HasValue ? Model.TnaPorMesResult.Value.ToString("F2", ar) + " %" : "—")</span></div>
+        <div><span class="k">Tasa diaria</span><span class="v">@(Model.TnaPorDiaResult.HasValue ? Model.TnaPorDiaResult.Value.ToString("F3", ar) + " %" : "—")</span></div>
+        <div title="Inflación esperada para los próximos 12 meses (REM del BCRA)"><span class="k">Esperada 12 m</span><span class="v">@(Model.InflacionAnualEsperada.HasValue ? Model.InflacionAnualEsperada.Value.ToString("F1", ar) + " %" : "—")</span></div>
+        <div title="Inflación del último mes informado (INDEC)"><span class="k">Inflación mes</span><span class="v">@(Model.InflacionMensual.HasValue ? Model.InflacionMensual.Value.ToString("F1", ar) + " %" : "—")</span></div>
+        <div title="Inflación de los últimos 12 meses (INDEC)"><span class="k">Inflación 12 m</span><span class="v">@(Model.InflacionAnual.HasValue ? Model.InflacionAnual.Value.ToString("F1", ar) + " %" : "—")</span></div>
+        <div><span class="k">Riesgo país</span><span class="v">@(Model.RiesgoPais?.ToString("N0", ar) ?? "—")</span></div>
+        <div title="La LECAP o BONCAP que más paga hoy (tasa efectiva anual)">
+            <span class="k">Mejor LECAP</span>
+            @if (Model.MejorLetra is { } ml)
+            {
+                <a class="v" href="/Letras">@ml.Tea.ToString("0.0", ar) % <small>@ml.Ticker</small></a>
+            }
+            else
+            {
+                <a class="v" href="/Letras">Ver letras</a>
+            }
+        </div>
+    </div>
+</section>
+
 @if (items.Count > 0)
 {
     var heroValor = items.Sum(i => i.valorizado);
@@ -132,38 +177,6 @@
     </section>
 }
 
-<section class="panel">
-    <h2>Con qué se compara</h2>
-    <form method="post" class="pf-form">
-        <div>
-            <label for="banco">Banco</label>
-            <select id="banco" name="banco" class="form-control">
-                @foreach (var banco in Model.Bancos)
-                        {
-                            <option value="@banco.tnaClientes">@banco.entidad</option>
-                        }
-            </select>
-            @if (Model.Bancos.Count == 0)
-            {
-                <small class="field-hint">No llegaron las tasas de los bancos. Escribí la TNA a mano.</small>
-            }
-        </div>
-        <div>
-            <label for="tna">TNA del plazo fijo (%)</label>
-            <input type="number" id="tna" name="Tna" asp-for="Tna" class="form-control" step="0.01" min="0" />
-        </div>
-        <button type="submit" class="btn btn-primary">Recalcular</button>
-    </form>
-    <div class="stat-row">
-        <div><span class="k">TNA</span><span class="v">@(Model.Tna.HasValue ? Model.Tna.Value.ToString("F2", ar) + " %" : "—")</span></div>
-        <div><span class="k">Tasa mensual</span><span class="v">@(Model.TnaPorMesResult.HasValue ? Model.TnaPorMesResult.Value.ToString("F2", ar) + " %" : "—")</span></div>
-        <div><span class="k">Tasa diaria</span><span class="v">@(Model.TnaPorDiaResult.HasValue ? Model.TnaPorDiaResult.Value.ToString("F3", ar) + " %" : "—")</span></div>
-        <div><span class="k">Inflación esperada (12 m)</span><span class="v">@(Model.InflacionAnualEsperada.HasValue ? Model.InflacionAnualEsperada.Value.ToString("F1", ar) + " %" : "—")</span></div>
-        <div><span class="k">Inflación mensual</span><span class="v">@(Model.InflacionMensual.HasValue ? Model.InflacionMensual.Value.ToString("F1", ar) + " %" : "—")</span></div>
-        <div><span class="k">Inflación interanual</span><span class="v">@(Model.InflacionAnual.HasValue ? Model.InflacionAnual.Value.ToString("F1", ar) + " %" : "—")</span></div>
-        <div><span class="k">Riesgo país</span><span class="v">@(Model.RiesgoPais?.ToString("N0", ar) ?? "—")</span></div>
-    </div>
-</section>
 
 @if (Model.PortafolioItems != null && Model.PortafolioItems.Count > 0)
 {

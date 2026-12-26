@@ -23,6 +23,7 @@ builder.Services.AddTransient<CurrencyService>();
 // Fuentes públicas (tasas, BCRA, riesgo país): con tiempo límite para que una caída no cuelgue la página
 builder.Services.AddHttpClient<BancoInfoService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<EconomiaService>(c => c.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient<LetrasService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddTransient<BonosService>();
 builder.Services.AddTransient<IolService>();
 

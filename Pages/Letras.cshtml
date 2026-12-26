@@ -1,0 +1,153 @@
+﻿@page
+@model InvertirOnlineApp.Pages.LetrasModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "LECAPs y BONCAPs";
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var a = Model.Analisis;
+    string P(decimal v, string f = "0.00") => v.ToString(f, ar) + " %";
+    string Pp(decimal v) => (v >= 0 ? "+" : "−") + Math.Abs(v).ToString("0.0", ar);
+}
+<link rel="stylesheet" href="~/css/letras.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>LECAPs y BONCAPs</h1>
+        <p>Letras del Tesoro a tasa fija: ponés plata hoy y cobrás un monto conocido al vencimiento. Cuál paga más para cada plazo, y cómo quedan contra el plazo fijo y la inflación.</p>
+        @if (Model.Actualizado is DateTime act)
+        {
+            <p class="pf-fresh">Precios de argentinadatos.com del @act.ToString("dd/MM HH:mm")@(Model.Stale ? " (sin conexión: últimos datos guardados)" : "")</p>
+        }
+    </div>
+</header>
+
+@if (a == null || a.Rows.Count == 0)
+{
+    <div class="empty"><strong>No llegaron los precios de las letras</strong>La fuente (argentinadatos.com) no respondió. Recargá la página en unos minutos.</div>
+}
+else
+{
+    <section class="panel lt-sim" aria-label="Simulador">
+        <div>
+            <label for="ltMonto">Si invierto ($)</label>
+            <input id="ltMonto" class="form-control" type="number" min="0" step="10000" value="1000000" inputmode="decimal" />
+        </div>
+        <div>
+            <label for="ltCom">Comisión de compra (%)</label>
+            <input id="ltCom" class="form-control" type="number" min="0" max="5" step="0.05" value="0" inputmode="decimal" />
+            <small class="field-hint">La de tu plan en IOL. En letras cortas pesa mucho.</small>
+        </div>
+        <p class="lt-sim-note">Los montos de abajo se recalculan con estos datos. La comparación con el plazo fijo usa @(a.PlazoFijoTna is decimal t ? $"la mejor TNA de hoy ({t.ToString("0.##", ar)} %{(a.PlazoFijoBanco != null ? ", " + a.PlazoFijoBanco : "")}) renovando cada 30 días" : "la tasa de los bancos, que no llegó")</p>
+    </section>
+
+    <h2 class="section-title">La que más paga en cada plazo</h2>
+    <section class="lt-best">
+        @foreach (var b in a.Buckets)
+        {
+            <article class="lt-b">
+                <h3>@b.Name</h3>
+                @if (b.Mejor is { } m)
+                {
+                    <p class="lt-tk">@m.L.Ticker <small>@m.L.Tipo</small></p>
+                    <p class="lt-rate"><b>@P(m.L.Tea, "0.0")</b> efectivo anual</p>
+                    <dl>
+                        <div><dt>Vence</dt><dd>@m.L.Vencimiento.ToString("dd/MM/yyyy") <small>(@m.L.Dias días)</small></dd></div>
+                        <div><dt>Cobrás</dt><dd class="lt-cobras" data-alvto="@m.AlVencimiento.ToString(inv)">—</dd></div>
+                        @if (m.VsPlazoFijo is decimal v)
+                        {
+                            <div title="Puntos de tasa efectiva anual contra el plazo fijo renovado"><dt>vs plazo fijo</dt><dd class="@(v >= 0 ? "text-success" : "text-danger")">@Pp(v) pts</dd></div>
+                        }
+                    </dl>
+                }
+                else
+                {
+                    <p class="lt-none">Hoy no hay letras en este plazo.</p>
+                }
+            </article>
+        }
+    </section>
+
+    @if (a.Lecturas.Count > 0)
+    {
+        <section class="lt-read">
+            <h2 class="section-title">Cómo leer el mercado hoy</h2>
+            <ul>
+                @foreach (var l in a.Lecturas) { <li>@l</li> }
+            </ul>
+        </section>
+    }
+
+    <section class="panel lt-chart">
+        <h2>Curva de tasas</h2>
+        <p class="panel-sub">Cada punto es una letra. Las que quedan por encima de la línea de tendencia pagan más de lo esperable para su plazo; las que quedan arriba de la línea del plazo fijo le ganan.</p>
+        <div class="lt-canvas"><canvas id="ltCurve" aria-label="Tasa efectiva anual de cada letra según los días al vencimiento"></canvas></div>
+    </section>
+
+    <h2 class="section-title">Todas las letras</h2>
+    <div class="table-wrap">
+        <table class="table" id="ltTable">
+            <thead>
+                <tr>
+                    <th>Letra</th>
+                    <th>Vence</th>
+                    <th title="Días hasta el vencimiento">Días</th>
+                    <th title="Precio por cada 100 de valor nominal">Precio</th>
+                    <th title="Tasa efectiva mensual">TEM</th>
+                    <th title="Tasa nominal anual">TNA</th>
+                    <th title="Tasa efectiva anual">TEA</th>
+                    <th title="Ganancia total si la tenés hasta el vencimiento">Al vencimiento</th>
+                    <th title="Lo que cobrás al vencimiento con el monto y la comisión de arriba">Cobrás</th>
+                    <th title="Tasa efectiva anual descontando la comisión">TEA neta</th>
+                    <th title="Puntos de tasa efectiva anual por encima o debajo del plazo fijo renovado">vs plazo fijo</th>
+                    <th title="Tasa mensual descontando la inflación esperada (REM del BCRA)">Real por mes</th>
+                    <th title="Cuánto paga por encima o por debajo de la línea de tendencia de la curva">vs curva</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in a.Rows)
+                {
+                    <tr data-dias="@r.L.Dias" data-alvto="@r.AlVencimiento.ToString(inv)">
+                        <td><span class="lt-sym">@r.L.Ticker</span> <small class="text-muted">@r.L.Tipo</small></td>
+                        <td data-sort-value="@r.L.Vencimiento.ToString("yyyyMMdd")">@r.L.Vencimiento.ToString("dd/MM/yyyy")</td>
+                        <td>@r.L.Dias</td>
+                        <td>@r.L.Precio.ToString("N2", ar)</td>
+                        <td>@P(r.L.Tem)</td>
+                        <td>@P(r.L.Tna)</td>
+                        <td><b>@P(r.L.Tea)</b></td>
+                        <td>@P(r.AlVencimiento)</td>
+                        <td class="lt-cobras" data-alvto="@r.AlVencimiento.ToString(inv)">—</td>
+                        <td class="lt-tean">@P(r.L.Tea)</td>
+                        <td class="@(r.VsPlazoFijo is decimal v1 ? (v1 >= 0 ? "text-success" : "text-danger") : "")">@(r.VsPlazoFijo is decimal v2 ? Pp(v2) + " pts" : "–")</td>
+                        <td class="@(r.TemReal is decimal t1 ? (t1 >= 0 ? "text-success" : "text-danger") : "")">@(r.TemReal is decimal t2 ? P(t2) : "–")</td>
+                        <td class="@(r.Curva >= 0.3m ? "text-success" : r.Curva <= -0.3m ? "text-danger" : "")">@Pp(r.Curva) pts</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <p class="page-foot">
+        LECAP (S) y BONCAP (T) capitalizan los intereses y pagan todo junto al vencimiento; el precio es por cada 100 de valor nominal.
+        "Al vencimiento" es la ganancia si comprás al precio de la tabla y esperás hasta el final. Si la vendés antes, cobrás el precio de ese día, que puede ser mayor o menor.
+        El plazo fijo se compara como tasa efectiva anual, renovándolo cada 30 días. La inflación esperada sale del relevamiento REM del BCRA (mediana a 12 meses, pasada a mensual).
+        Información orientativa, no es una recomendación de inversión.
+    </p>
+}
+
+@section Scripts {
+    @if (a != null && a.Rows.Count > 0)
+    {
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+        <script>
+            window.LT_DATA = @Html.Raw(JsonSerializer.Serialize(new
+            {
+                points = a.Rows.Select(r => new { x = r.L.Dias, y = r.L.Tea, t = r.L.Ticker, alvto = r.AlVencimiento }),
+                curveA = a.CurvaA, curveB = a.CurvaB,
+                pfTea = a.PlazoFijoTea,
+                infTea = a.InflacionMensual is decimal im ? (decimal?)((decimal)(Math.Pow(1 + (double)im / 100, 12) - 1) * 100) : null,
+            }));
+        </script>
+        <script src="~/js/letras.js" asp-append-version="true"></script>
+    }
+}

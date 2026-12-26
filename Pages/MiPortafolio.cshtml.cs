@@ -216,6 +216,8 @@ namespace InvertirOnlineApp.Pages
 
         /// <summary>Diagnóstico y sugerencias (se muestra al final de la página).</summary>
         public InvertirOnlineApp.Services.Analysis.PortfolioAdvisor.Diagnosis? Diagnostico { get; set; }
+        /// <summary>La LECAP/BONCAP que más paga hoy (para comparar en el panel de arriba).</summary>
+        public InvertirOnlineApp.Services.Data.LetrasService.Letra? MejorLetra { get; set; }
         /// <summary>Dólar MEP (venta) para ver el portafolio en dólares.</summary>
         public decimal? Mep { get; set; }
 
@@ -223,7 +225,9 @@ namespace InvertirOnlineApp.Pages
         {
             var quotes = HttpContext.RequestServices.GetRequiredService<InvertirOnlineApp.Services.Data.MarketQuotesService>();
             var mepTask = quotes.GetAsync();
+            var letrasTask = HttpContext.RequestServices.GetRequiredService<InvertirOnlineApp.Services.Data.LetrasService>().GetAsync();
             await LoadPortfolioAsync();
+            try { MejorLetra = (await letrasTask).Letras.OrderByDescending(l => l.Tea).FirstOrDefault(); } catch { MejorLetra = null; }
             try { Mep = (await mepTask).Mep; } catch { Mep = null; }
             if (PortafolioItems is { Count: > 0 })
             {
