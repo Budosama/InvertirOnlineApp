@@ -31,6 +31,11 @@ namespace InvertirOnlineApp.Models
         public bool HasStatements { get; set; }
         public string? Error { get; set; }
         public string? Notice { get; set; }
+        public string Source { get; set; } = "";
+        public string PeriodLabel { get; set; } = "";
+        public DateTime? LastFiled { get; set; }
+        public string? LastForm { get; set; }
+        public bool ValuationReliable { get; set; }
 
         public decimal? Price { get; set; }
         public decimal? MarketCap { get; set; }
@@ -58,9 +63,9 @@ namespace InvertirOnlineApp.Models
         public decimal? NetMargin { get; set; }
         public decimal? FcfMargin { get; set; }
 
-        // Crecimiento (%)
-        public decimal? RevenueGrowthQ { get; set; }
-        public decimal? EpsGrowthQ { get; set; }
+        // Crecimiento (%): últimos 12 meses contra los 12 anteriores
+        public decimal? RevenueGrowth { get; set; }
+        public decimal? EpsGrowth { get; set; }
         public decimal? RevenueCagr3Y { get; set; }
         public decimal? NetIncomeCagr3Y { get; set; }
 

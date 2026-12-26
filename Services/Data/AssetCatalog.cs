@@ -17,8 +17,12 @@ namespace InvertirOnlineApp.Services.Data
         string? AlphaVantageSymbol,
         PriceSource Source = PriceSource.TwelveData,
         bool IsEtf = false,
-        bool IsCrypto = false)
+        bool IsCrypto = false,
+        decimal? SharesPerUnit = 1,
+        bool RatioVerified = false)
     {
+        /// <summary>Ticker en EE.UU. para balances (SEC) y datos de analistas (Alpha Vantage).</summary>
+        public string? UsTicker => AlphaVantageSymbol;
         public bool HasFundamentals => !IsEtf && !IsCrypto && AlphaVantageSymbol != null;
         public string Currency => Source == PriceSource.Iol ? "ARS" : "USD";
     }
@@ -30,7 +34,11 @@ namespace InvertirOnlineApp.Services.Data
     public static class AssetCatalog
     {
         private static Asset S(string s, string name, string group, string? us = null) =>
-            new(s, name, group, us ?? s, (us ?? s).Replace('.', '-'));
+            new(s, name, group, us ?? s, (us ?? s).Replace('.', '-'), SharesPerUnit: group.StartsWith("Argentina") ? null : 1);
+
+        /// <summary>ADR o clase de acción con relación conocida (acciones reportadas por unidad que cotiza).</summary>
+        private static Asset R(string s, string name, string group, string us, decimal sharesPerUnit) =>
+            new(s, name, group, us, us.Replace('.', '-'), SharesPerUnit: sharesPerUnit, RatioVerified: true);
 
         private static Asset E(string s, string name) => new(s, name, "ETF", s, null, IsEtf: true);
 
@@ -48,24 +56,24 @@ namespace InvertirOnlineApp.Services.Data
             S("IBM", "IBM", "Tecnología"), S("CRM", "Salesforce", "Software"), S("ADBE", "Adobe", "Software"),
             S("PLTR", "Palantir", "Software"), S("SNOW", "Snowflake", "Software"), S("CRWD", "CrowdStrike", "Software"),
             S("PANW", "Palo Alto Networks", "Software"), S("NET", "Cloudflare", "Software"), S("DDOG", "Datadog", "Software"),
-            S("SHOP", "Shopify", "Software"),
-            S("MELI", "MercadoLibre", "Pagos y e-commerce"), S("NU", "Nu Holdings", "Pagos y e-commerce"),
+            R("SHOP", "Shopify", "Software", "SHOP", 1),
+            S("MELI", "MercadoLibre", "Pagos y e-commerce"), R("NU", "Nu Holdings", "Pagos y e-commerce", "NU", 1),
             S("V", "Visa", "Pagos y e-commerce"), S("MA", "Mastercard", "Pagos y e-commerce"), S("PYPL", "PayPal", "Pagos y e-commerce"),
             S("XYZ", "Block (ex Square)", "Pagos y e-commerce"), S("COIN", "Coinbase", "Pagos y e-commerce"),
             S("COST", "Costco", "Consumo"), S("WMT", "Walmart", "Consumo"), S("KO", "Coca-Cola", "Consumo"),
             S("PEP", "PepsiCo", "Consumo"), S("MCD", "McDonald's", "Consumo"), S("SBUX", "Starbucks", "Consumo"),
             S("NKE", "Nike", "Consumo"), S("PG", "Procter & Gamble", "Consumo"), S("HD", "Home Depot", "Consumo"),
-            S("BRKB", "Berkshire Hathaway", "Finanzas", "BRK.B"), S("JPM", "JPMorgan", "Finanzas"),
+            R("BRKB", "Berkshire Hathaway", "Finanzas", "BRK.B", 1m / 1500), S("JPM", "JPMorgan", "Finanzas"),
             S("BAC", "Bank of America", "Finanzas"), S("GS", "Goldman Sachs", "Finanzas"), S("MS", "Morgan Stanley", "Finanzas"),
             S("JNJ", "Johnson & Johnson", "Salud"), S("LLY", "Eli Lilly", "Salud"), S("UNH", "UnitedHealth", "Salud"),
             S("ABBV", "AbbVie", "Salud"), S("PFE", "Pfizer", "Salud"),
             S("CAT", "Caterpillar", "Industria"), S("GE", "GE Aerospace", "Industria"), S("RTX", "RTX", "Industria"),
             S("BA", "Boeing", "Industria"),
             S("XOM", "Exxon Mobil", "Energía"), S("CVX", "Chevron", "Energía"), S("COP", "ConocoPhillips", "Energía"),
-            S("SLB", "SLB (Schlumberger)", "Energía"), S("VIST", "Vista Energy", "Energía"),
+            S("SLB", "SLB (Schlumberger)", "Energía"), R("VIST", "Vista Energy", "Energía", "VIST", 1),
             S("TSLA", "Tesla", "Automotriz"), S("RIVN", "Rivian", "Automotriz"),
             // Argentinas con ADR en EE.UU. (se analizan en dólares, sin ruido del CCL)
-            S("YPFD", "YPF", "Argentina (ADR)", "YPF"), S("PAMP", "Pampa Energía", "Argentina (ADR)", "PAM"),
+            S("YPFD", "YPF", "Argentina (ADR)", "YPF"), R("PAMP", "Pampa Energía", "Argentina (ADR)", "PAM", 25),
             S("GGAL", "Grupo Galicia", "Argentina (ADR)"), S("BMA", "Banco Macro", "Argentina (ADR)"),
             S("SUPV", "Supervielle", "Argentina (ADR)"), S("BBAR", "BBVA Argentina", "Argentina (ADR)"),
             S("EDN", "Edenor", "Argentina (ADR)"), S("CEPU", "Central Puerto", "Argentina (ADR)"),

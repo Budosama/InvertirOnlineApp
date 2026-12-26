@@ -29,8 +29,10 @@ namespace InvertirOnlineApp.Pages
         public List<string> ListSymbols { get; set; } = new();
         public Dictionary<string, Holding> Holdings { get; set; } = new();
 
-        public int QuotaUsed => _fa.QuotaUsedToday;
-        public int QuotaLimit => _fa.QuotaPerDay;
+        public bool AnalystsEnabled => _fa.AnalystsEnabled;
+        public int AnalystQuotaUsed => _fa.AnalystQuotaUsed;
+        public int AnalystQuotaLimit => _fa.AnalystQuotaLimit;
+        public bool SecUserAgentConfigured => _fa.SecUserAgentConfigured;
 
         public async Task OnGetAsync(string? symbol = null, string? group = null)
         {
@@ -43,8 +45,7 @@ namespace InvertirOnlineApp.Pages
                 SelectedSymbol = AssetCatalog.Resolve(symbol).Symbol;
                 // El técnico aporta el precio actual y el "cuándo" del veredicto.
                 Technical = await _ta.AnalyzeAsync(SelectedSymbol, token, includeChart: false);
-                var price = Technical.Error == null && Technical.Currency == "USD" ? Technical.Price : null;
-                Report = await _fa.AnalyzeAsync(SelectedSymbol, price, withStatements: true);
+                Report = await _fa.AnalyzeAsync(SelectedSymbol, token, includeAnalysts: true);
                 var holdings = await PortfolioHoldings.LoadAsync(_iol, token);
                 Holding = holdings.TryGetValue(SelectedSymbol, out var h) ? h.Holding : null;
                 Decision = DecisionEngine.Combine(Report.Error == null ? Report : null, Technical.Error == null ? Technical : null, Holding);
@@ -68,11 +69,12 @@ namespace InvertirOnlineApp.Pages
             }
         }
 
-        /// <summary>Una fila de la tabla. Usa el precio de la caché técnica si está, para no gastar otro cupo.</summary>
+        /// <summary>Una fila de la tabla: balances de la SEC + precio (sin gastar cupo de Alpha Vantage).</summary>
         public async Task<IActionResult> OnGetRowAsync(string symbol)
         {
-            var r = await _fa.AnalyzeAsync(symbol, null, withStatements: false);
-            return new JsonResult(new { report = r, quotaUsed = _fa.QuotaUsedToday, quotaLimit = _fa.QuotaPerDay });
+            var token = await _iol.GetAccessTokenAsync(HttpContext);
+            var r = await _fa.AnalyzeAsync(symbol, token, includeAnalysts: false);
+            return new JsonResult(new { report = r });
         }
     }
 }

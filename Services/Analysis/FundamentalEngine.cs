@@ -44,137 +44,163 @@ namespace InvertirOnlineApp.Services.Analysis
             };
         }
 
-        public static FundamentalReport Build(Asset asset, AlphaVantageOverviewResponse ov,
-            string? incomeJson, string? balanceJson, string? cashJson, decimal? marketPrice)
+        /// <summary>Precio y rango del último año, de las velas diarias.</summary>
+        public record MarketSnapshot(decimal Price, decimal? High52, decimal? Low52);
+
+        /// <param name="sec">Estados contables de la SEC (fuente principal).</param>
+        /// <param name="av">Resumen de Alpha Vantage, opcional: solo agrega analistas, P/E esperado, beta y descripción.</param>
+        /// <param name="market">Precio actual en USD por unidad que cotiza (acción o ADR); null = sin valuación.</param>
+        public static FundamentalReport Build(Asset asset, SecFundamentals sec, AlphaVantageOverviewResponse? av, MarketSnapshot? market)
         {
             using var _ = CultureScope.EsAr();
             var r = new FundamentalReport
             {
                 Symbol = asset.Symbol,
-                Name = string.IsNullOrWhiteSpace(ov.Name) ? asset.Name : ov.Name!,
+                Name = Title(sec.Name),
                 Group = asset.Group,
-                Sector = Title(ov.Sector),
-                Industry = Title(ov.Industry),
-                Description = ov.Description,
-                Currency = string.IsNullOrWhiteSpace(ov.Currency) ? "USD" : ov.Currency!,
+                Sector = Title(av?.Sector),
+                Industry = Title(av?.Industry),
+                Description = av?.Description,
+                Currency = sec.Currency,
+                Source = sec.ForeignFiler ? "SEC EDGAR (20-F, anual)" : "SEC EDGAR (10-K y 10-Q)",
+                LastFiled = sec.LastFiled,
+                LastForm = sec.LastForm,
             };
-            var prof = ProfileFor(asset.Group, ov.Sector, ov.Industry);
+            var prof = ProfileFor(asset.Group, av?.Sector, av?.Industry);
             r.SectorPE = prof.FairPE;
             r.SectorEvEbitda = prof.FairEvEbitda;
+            var notes = new List<string>();
 
-            // ---------- OVERVIEW ----------
-            r.MarketCap = N(ov.MarketCapitalization);
-            var shares = N(ov.SharesOutstanding);
-            r.Price = marketPrice ?? (r.MarketCap > 0 && shares > 0 ? r.MarketCap / shares : null);
-            if (r.Price == null && N(ov.TrailingPE) > 0 && N(ov.DilutedEPSTTM) > 0) r.Price = N(ov.TrailingPE) * N(ov.DilutedEPSTTM);
-            r.Beta = N(ov.Beta);
-            r.High52 = N(ov.FiftyTwoWeekHigh);
-            r.Low52 = N(ov.FiftyTwoWeekLow);
-            r.TrailingPE = Pos(N(ov.TrailingPE) ?? N(ov.PERatio));
-            r.ForwardPE = Pos(N(ov.ForwardPE));
-            r.Peg = Pos(N(ov.PEGRatio));
-            r.PriceToSales = Pos(N(ov.PriceToSalesRatioTTM));
-            r.PriceToBook = Pos(N(ov.PriceToBookRatio));
-            r.EvToEbitda = Pos(N(ov.EVToEBITDA));
-            r.Roe = P(ov.ReturnOnEquityTTM);
-            r.Roa = P(ov.ReturnOnAssetsTTM);
-            r.OperatingMargin = P(ov.OperatingMarginTTM);
-            r.NetMargin = P(ov.ProfitMargin);
-            var revTtm = N(ov.RevenueTTM);
-            var grossTtm = N(ov.GrossProfitTTM);
-            if (revTtm > 0 && grossTtm.HasValue) r.GrossMargin = grossTtm / revTtm * 100;
-            r.RevenueGrowthQ = P(ov.QuarterlyRevenueGrowthYOY);
-            r.EpsGrowthQ = P(ov.QuarterlyEarningsGrowthYOY);
-            r.DividendYield = P(ov.DividendYield);
-            r.DebtToEquity = N(ov.DebtToEquity);
-            r.CurrentRatio = N(ov.CurrentRatio);
-            var dps = N(ov.DividendPerShare);
-            var eps = N(ov.DilutedEPSTTM) ?? N(ov.EPS);
-            r.PayoutRatio = P(ov.PayoutRatio) ?? (dps > 0 && eps > 0 ? dps / eps * 100 : null);
-            r.AnalystTarget = Pos(N(ov.AnalystTargetPrice));
-            int sb = I(ov.AnalystRatingStrongBuy), b = I(ov.AnalystRatingBuy), h = I(ov.AnalystRatingHold),
-                se = I(ov.AnalystRatingSell), ss = I(ov.AnalystRatingStrongSell);
-            r.AnalystCount = sb + b + h + se + ss;
-            if (r.AnalystCount > 0) r.AnalystBullishPct = (decimal)(sb + b) / r.AnalystCount * 100;
-
-            // ---------- Estados contables ----------
-            decimal? fcfTtm = null, ebitda = N(ov.EBITDA);
-            var income = Reports(incomeJson, "annualReports");
-            var balance = Reports(balanceJson, "annualReports");
-            var cash = Reports(cashJson, "annualReports");
-            var cashQ = Reports(cashJson, "quarterlyReports");
-            var balanceQ = Reports(balanceJson, "quarterlyReports");
-            r.HasStatements = income.Count > 0 && balance.Count > 0 && cash.Count > 0;
-
-            if (r.HasStatements)
+            var t = sec.Ttm ?? sec.Annual.FirstOrDefault();
+            // Para comparar, los dos períodos tienen que tener el mismo largo y estar a un año de distancia:
+            // 12 meses contra los 12 anteriores, o si no, último año fiscal contra el anterior.
+            var (gNow, gPrev) = sec.Ttm != null && sec.TtmPrior != null
+                ? (sec.Ttm, sec.TtmPrior)
+                : (sec.Annual.FirstOrDefault(), sec.Annual.Skip(1).FirstOrDefault());
+            var b = sec.Balance;
+            if (t == null)
             {
-                // Historia anual (hasta 5 años, de más viejo a más nuevo)
-                foreach (var inc in income.Take(5).Reverse())
+                r.Error = "La SEC no tiene estados contables recientes para esta empresa.";
+                return r;
+            }
+            r.PeriodLabel = sec.Ttm != null ? $"12 meses al {t.End:dd/MM/yyyy}" : $"año fiscal {t.End:yyyy}";
+
+            // ---------- Calidad ----------
+            if (t.Revenue > 0)
+            {
+                if (t.GrossProfit.HasValue) r.GrossMargin = t.GrossProfit / t.Revenue * 100;
+                if (t.OperatingIncome.HasValue) r.OperatingMargin = t.OperatingIncome / t.Revenue * 100;
+                if (t.NetIncome.HasValue) r.NetMargin = t.NetIncome / t.Revenue * 100;
+                if (t.FreeCashFlow.HasValue) r.FcfMargin = t.FreeCashFlow / t.Revenue * 100;
+            }
+            var avgEquity = b?.Equity > 0 && sec.BalancePrior?.Equity > 0 ? (b.Equity + sec.BalancePrior.Equity) / 2 : b?.Equity;
+            if (t.NetIncome.HasValue && avgEquity > 0) r.Roe = t.NetIncome / avgEquity * 100;
+            if (t.NetIncome.HasValue && b?.Assets > 0) r.Roa = t.NetIncome / b.Assets * 100;
+            var ebit = t.OperatingIncome;
+            var taxRate = t.PretaxIncome > 0 && t.IncomeTax.HasValue ? Math.Clamp(t.IncomeTax.Value / t.PretaxIncome.Value, 0, 0.4m) : 0.21m;
+            var invested = (b?.Equity ?? 0) + (b?.Debt ?? 0);
+            if (ebit.HasValue && invested > 0 && !prof.Financial) r.Roic = ebit * (1 - taxRate) / invested * 100;
+
+            // ---------- Crecimiento (12 meses contra los 12 anteriores) ----------
+            bool inflationary = sec.Currency is "ARS";
+            if (!inflationary)
+            {
+                if (gNow?.Revenue > 0 && gPrev?.Revenue > 0) r.RevenueGrowth = (gNow.Revenue / gPrev.Revenue - 1) * 100;
+                if (gNow?.EpsDiluted.HasValue == true && gPrev?.EpsDiluted > 0) r.EpsGrowth = (gNow.EpsDiluted / gPrev.EpsDiluted - 1) * 100;
+                else if (gNow?.NetIncome.HasValue == true && gPrev?.NetIncome > 0) r.EpsGrowth = (gNow.NetIncome / gPrev.NetIncome - 1) * 100;
+                if (sec.Annual.Count >= 4)
                 {
-                    var year = Str(inc, "fiscalDateEnding");
-                    var cfIdx = cash.FindIndex(c => Str(c, "fiscalDateEnding") == year);
-                    var rev = F(inc, "totalRevenue");
-                    r.History.Add(new FinancialYear
-                    {
-                        Year = year.Length >= 4 ? year[..4] : year,
-                        Revenue = rev,
-                        NetIncome = F(inc, "netIncome"),
-                        FreeCashFlow = cfIdx >= 0 ? Fcf(cash[cfIdx]) : null,
-                        OperatingMargin = rev > 0 ? F(inc, "operatingIncome") / rev * 100 : null,
-                    });
-                }
-
-                if (income.Count >= 4)
-                {
-                    r.RevenueCagr3Y = Cagr(F(income[3], "totalRevenue"), F(income[0], "totalRevenue"), 3);
-                    r.NetIncomeCagr3Y = Cagr(F(income[3], "netIncome"), F(income[0], "netIncome"), 3);
-                }
-
-                // FCF de los últimos 12 meses (4 trimestres) o, si no, del último año
-                if (cashQ.Count >= 4 && cashQ.Take(4).All(q => F(q, "operatingCashflow").HasValue))
-                    fcfTtm = cashQ.Take(4).Sum(q => Fcf(q) ?? 0);
-                else fcfTtm = Fcf(cash[0]);
-
-                if (revTtm > 0 && fcfTtm.HasValue) r.FcfMargin = fcfTtm / revTtm * 100;
-                if (r.MarketCap > 0 && fcfTtm.HasValue) r.FcfYield = fcfTtm / r.MarketCap * 100;
-
-                var bs = balanceQ.Count > 0 ? balanceQ[0] : balance[0];
-                var equity = F(bs, "totalShareholderEquity");
-                var debt = F(bs, "shortLongTermDebtTotal") ?? Sum(F(bs, "longTermDebt"), F(bs, "shortTermDebt"));
-                var cashBs = F(bs, "cashAndShortTermInvestments") ?? F(bs, "cashAndCashEquivalentsAtCarryingValue");
-                if (equity > 0 && debt.HasValue) r.DebtToEquity ??= debt / equity;
-                var ca = F(bs, "totalCurrentAssets"); var cl = F(bs, "totalCurrentLiabilities");
-                if (cl > 0 && ca.HasValue) r.CurrentRatio ??= ca / cl;
-                if (debt.HasValue && cashBs.HasValue)
-                {
-                    var netDebt = debt.Value - cashBs.Value;
-                    r.NetCash = netDebt < 0;
-                    if (ebitda > 0) r.NetDebtToEbitda = netDebt / ebitda;
-                }
-
-                var inc0 = income[0];
-                var ebit = F(inc0, "ebit") ?? F(inc0, "operatingIncome");
-                var interest = F(inc0, "interestExpense");
-                if (ebit.HasValue && interest > 0) r.InterestCoverage = ebit / interest;
-
-                // ROIC aproximado = EBIT × (1 − tasa efectiva) / (deuda + patrimonio)
-                var pretax = F(inc0, "incomeBeforeTax"); var tax = F(inc0, "incomeTaxExpense");
-                var taxRate = pretax > 0 && tax.HasValue ? Math.Clamp(tax.Value / pretax.Value, 0, 0.4m) : 0.21m;
-                var eqA = F(balance[0], "totalShareholderEquity");
-                var debtA = F(balance[0], "shortLongTermDebtTotal") ?? Sum(F(balance[0], "longTermDebt"), F(balance[0], "shortTermDebt"));
-                var invested = (eqA ?? 0) + (debtA ?? 0);
-                if (ebit.HasValue && invested > 0 && !prof.Financial) r.Roic = ebit * (1 - taxRate) / invested * 100;
-
-                // Variación de acciones en circulación (recompras = baja)
-                if (balance.Count >= 2)
-                {
-                    var s0 = F(balance[0], "commonStockSharesOutstanding"); var s1 = F(balance[1], "commonStockSharesOutstanding");
-                    if (s0 > 0 && s1 > 0) r.ShareCountChange = (s0 / s1 - 1) * 100;
+                    r.RevenueCagr3Y = Cagr(sec.Annual[3].Revenue, sec.Annual[0].Revenue, 3);
+                    r.NetIncomeCagr3Y = Cagr(sec.Annual[3].NetIncome, sec.Annual[0].NetIncome, 3);
                 }
             }
+            else notes.Add("Reporta en pesos argentinos: el crecimiento nominal está distorsionado por la inflación y no se puntúa.");
 
-            FairValue(r, prof, fcfTtm, shares);
-            Score(r, prof);
+            // ---------- Salud financiera ----------
+            if (b != null)
+            {
+                if (b.Equity > 0 && b.Debt.HasValue) r.DebtToEquity = b.Debt / b.Equity;
+                if (b.CurrentLiabilities > 0 && b.CurrentAssets.HasValue) r.CurrentRatio = b.CurrentAssets / b.CurrentLiabilities;
+                if (b.Debt.HasValue && b.Cash.HasValue)
+                {
+                    var netDebt = b.Debt.Value - b.Cash.Value;
+                    r.NetCash = netDebt < 0;
+                    if (t.Ebitda > 0) r.NetDebtToEbitda = netDebt / t.Ebitda;
+                }
+            }
+            if (ebit.HasValue && t.InterestExpense > 0) r.InterestCoverage = ebit / t.InterestExpense;
+
+            // ---------- Accionista ----------
+            if (t.DividendsPaid.HasValue && t.NetIncome > 0) r.PayoutRatio = Math.Abs(t.DividendsPaid.Value) / t.NetIncome * 100;
+            if (gNow?.DilutedShares > 0 && gPrev?.DilutedShares > 0) r.ShareCountChange = (gNow.DilutedShares / gPrev.DilutedShares - 1) * 100;
+            else if (b?.SharesOutstanding > 0 && sec.BalancePrior?.SharesOutstanding > 0)
+                r.ShareCountChange = (b.SharesOutstanding / sec.BalancePrior.SharesOutstanding - 1) * 100;
+
+            // ---------- Historia ----------
+            foreach (var y in sec.Annual.Take(5).Reverse())
+                r.History.Add(new FinancialYear
+                {
+                    Year = y.Label, Revenue = y.Revenue, NetIncome = y.NetIncome, FreeCashFlow = y.FreeCashFlow,
+                    OperatingMargin = y.Revenue > 0 && y.OperatingIncome.HasValue ? y.OperatingIncome / y.Revenue * 100 : null,
+                });
+            r.HasStatements = true;
+
+            // ---------- Mercado y valuación ----------
+            // Valor de mercado = precio de la unidad que cotiza × cantidad de unidades. Para ADRs y clases de
+            // acciones hace falta saber cuántas acciones representa cada unidad; si no se sabe, no se valúa.
+            decimal? shares = b?.SharesOutstanding ?? t.DilutedShares;
+            decimal? units = shares.HasValue && asset.SharesPerUnit.HasValue ? shares / asset.SharesPerUnit.Value : null;
+            if (market != null)
+            {
+                r.Price = market.Price; r.High52 = market.High52; r.Low52 = market.Low52;
+                if (units > 0) r.MarketCap = market.Price * units;
+            }
+            // Empresas extranjeras (20-F) suelen cotizar como ADR: sin la relación ADR/acción verificada no se valúa.
+            bool reliable = r.MarketCap > 0 && sec.Currency == "USD" && (!sec.ForeignFiler || asset.RatioVerified);
+            if (reliable && t.NetIncome > 0 && t.EpsDiluted > 0)
+            {
+                // Control cruzado: P/E por valor de mercado y por ganancia por acción tienen que coincidir.
+                var pe1 = r.MarketCap!.Value / t.NetIncome.Value;
+                var pe2 = market!.Price / (t.EpsDiluted.Value * asset.SharesPerUnit!.Value);
+                if (pe1 < 1.5m || pe1 > 1000 || Math.Abs(pe1 / pe2 - 1) > 0.35m) reliable = false;
+            }
+            if (market == null) notes.Add("Sin precio actual (Twelve Data): no se calcula la valuación.");
+            else if (sec.Currency != "USD") notes.Add($"Reporta en {sec.Currency}: los múltiplos de valuación no se calculan para no mezclar monedas.");
+            else if (!reliable) notes.Add("No se pudo vincular el precio con la cantidad de acciones (ADR o varias clases de acciones): no se calcula la valuación.");
+
+            if (reliable)
+            {
+                var mc = r.MarketCap!.Value;
+                if (t.NetIncome > 0) r.TrailingPE = mc / t.NetIncome;
+                if (t.Revenue > 0) r.PriceToSales = mc / t.Revenue;
+                if (b?.Equity > 0) r.PriceToBook = mc / b.Equity;
+                var ev = mc + (b?.Debt ?? 0) - (b?.Cash ?? 0);
+                if (t.Ebitda > 0) r.EvToEbitda = ev / t.Ebitda;
+                if (t.FreeCashFlow.HasValue) r.FcfYield = t.FreeCashFlow / mc * 100;
+                if (t.DividendsPaid.HasValue) r.DividendYield = Math.Abs(t.DividendsPaid.Value) / mc * 100;
+                var g = r.NetIncomeCagr3Y ?? r.EpsGrowth;
+                if (r.TrailingPE > 0 && g > 0) r.Peg = r.TrailingPE / g;
+            }
+            else { r.MarketCap = null; }
+
+            // ---------- Alpha Vantage (opcional) ----------
+            if (av != null)
+            {
+                var fpe = Pos(N(av.ForwardPE));
+                if (reliable && fpe.HasValue) r.ForwardPE = fpe;
+                r.Beta = N(av.Beta);
+                r.AnalystTarget = Pos(N(av.AnalystTargetPrice));
+                int sb = I(av.AnalystRatingStrongBuy), bb = I(av.AnalystRatingBuy), h = I(av.AnalystRatingHold),
+                    se = I(av.AnalystRatingSell), ss = I(av.AnalystRatingStrongSell);
+                r.AnalystCount = sb + bb + h + se + ss;
+                if (r.AnalystCount > 0) r.AnalystBullishPct = (decimal)(sb + bb) / r.AnalystCount * 100;
+            }
+
+            r.ValuationReliable = reliable;
+            r.Notice = notes.Count > 0 ? string.Join(" ", notes) : null;
+            var unitsForDcf = reliable ? units : null;
+            FairValue(r, prof, t.FreeCashFlow, unitsForDcf);
+            Score(r, prof, inflationary);
             return r;
         }
 
@@ -183,10 +209,10 @@ namespace InvertirOnlineApp.Services.Analysis
         private static void FairValue(FundamentalReport r, SectorProfile prof, decimal? fcfTtm, decimal? shares)
         {
             var price = r.Price;
-            var growth = r.RevenueCagr3Y ?? r.RevenueGrowthQ;
+            var growth = r.RevenueCagr3Y ?? r.RevenueGrowth;
 
             // 1) Múltiplo del sector sobre la ganancia esperada
-            if (price > 0)
+            if (price > 0 && r.ValuationReliable)
             {
                 decimal? epsFwd = r.ForwardPE > 0 ? price / r.ForwardPE : r.TrailingPE > 0 ? price / r.TrailingPE : null;
                 if (epsFwd > 0)
@@ -257,7 +283,7 @@ namespace InvertirOnlineApp.Services.Analysis
 
         private static int Clamp(decimal v) => (int)Math.Round(Math.Max(0, Math.Min(100, v)));
 
-        private static void Score(FundamentalReport r, SectorProfile prof)
+        private static void Score(FundamentalReport r, SectorProfile prof, bool inflationary)
         {
             var pos = r.Positives; var neg = r.Negatives;
             int have = 0, expected = 0;
@@ -296,30 +322,32 @@ namespace InvertirOnlineApp.Services.Analysis
 
             // ---------- Crecimiento ----------
             decimal g = 50; var gx = prof.Growth;
-            Seen(r.RevenueGrowthQ); Seen(r.EpsGrowthQ);
-            if (r.RevenueGrowthQ.HasValue)
+            if (!inflationary) { Seen(r.RevenueGrowth); Seen(r.EpsGrowth); }
+            if (r.RevenueGrowth.HasValue)
             {
-                if (r.RevenueGrowthQ >= gx * 2) { g += 15; pos.Add($"Ventas creciendo {r.RevenueGrowthQ:0}% interanual."); }
-                else if (r.RevenueGrowthQ >= gx) g += 8;
-                else if (r.RevenueGrowthQ < 0) { g -= 12; neg.Add($"Ventas cayendo {Math.Abs(r.RevenueGrowthQ.Value):0.#}% interanual."); }
+                if (r.RevenueGrowth >= gx * 2) { g += 15; pos.Add($"Ventas creciendo {r.RevenueGrowth:0}% interanual."); }
+                else if (r.RevenueGrowth >= gx) g += 8;
+                else if (r.RevenueGrowth < 0) { g -= 12; neg.Add($"Ventas cayendo {Math.Abs(r.RevenueGrowth.Value):0.#}% interanual."); }
             }
-            if (r.EpsGrowthQ.HasValue)
+            if (r.EpsGrowth.HasValue)
             {
-                if (r.EpsGrowthQ >= 20) g += 10;
-                else if (r.EpsGrowthQ >= 5) g += 4;
-                else if (r.EpsGrowthQ < 0) { g -= 10; neg.Add($"Ganancia por acción cayendo {Math.Abs(r.EpsGrowthQ.Value):0}% interanual."); }
+                if (r.EpsGrowth >= 20) g += 10;
+                else if (r.EpsGrowth >= 5) g += 4;
+                else if (r.EpsGrowth < 0) { g -= 10; neg.Add($"Ganancia por acción cayendo {Math.Abs(r.EpsGrowth.Value):0}% interanual."); }
             }
             if (r.RevenueCagr3Y.HasValue)
             {
                 if (r.RevenueCagr3Y >= gx) { g += 10; pos.Add($"Ventas crecieron {r.RevenueCagr3Y:0.#}% anual en 3 años."); }
                 else if (r.RevenueCagr3Y < 0) g -= 10;
             }
-            var growth = new Pillar { Name = "Crecimiento", Score = Clamp(g), Weight = 0.20m, Summary = $"esperado en el sector ~{gx:0}%" };
+            var growth = inflationary
+                ? new Pillar { Name = "Crecimiento", Score = null, Weight = 0.20m, Summary = "en pesos: distorsionado por inflación, se excluye" }
+                : new Pillar { Name = "Crecimiento", Score = Clamp(g), Weight = 0.20m, Summary = $"esperado en el sector ~{gx:0}%" };
 
             // ---------- Valuación ----------
             decimal v = 50;
             var pe = r.ForwardPE ?? r.TrailingPE;
-            Seen(pe);
+            if (r.ValuationReliable) Seen(pe);
             if (pe.HasValue)
             {
                 var ratio = pe.Value / prof.FairPE;
@@ -344,7 +372,9 @@ namespace InvertirOnlineApp.Services.Analysis
                 if (r.FcfYield >= 6) pos.Add($"Rinde {r.FcfYield:0.#}% en flujo de fondos libre sobre su valor de mercado.");
             }
             if (r.Upside.HasValue) v += r.Upside >= 20 ? 10 : r.Upside <= -20 ? -10 : 0;
-            var valuation = new Pillar { Name = "Valuación", Score = Clamp(v), Weight = 0.25m };
+            var valuation = r.ValuationReliable || r.Upside.HasValue
+                ? new Pillar { Name = "Valuación", Score = Clamp(v), Weight = 0.25m, Summary = r.ValuationReliable ? "" : "solo consenso de analistas" }
+                : new Pillar { Name = "Valuación", Score = null, Weight = 0.25m, Summary = "sin precio vinculable: se excluye" };
 
             // ---------- Salud financiera ----------
             Pillar health;

@@ -58,6 +58,7 @@ body:has(.an) { background: var(--an-bg, #0b1220); }
 
 /* Encabezado de ficha */
 .an-hero { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; justify-content: space-between; }
+.an-hero > div:first-child { flex: 1 1 420px; min-width: 0; }
 .an-hero .name { font-size: 1.5rem; font-weight: 700; }
 .an-hero .meta { color: var(--muted); font-size: .85rem; }
 .an .price { font-size: 2rem; font-weight: 700; line-height: 1.1; }

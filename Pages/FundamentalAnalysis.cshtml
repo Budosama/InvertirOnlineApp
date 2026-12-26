@@ -23,7 +23,7 @@
     <div class="an-head">
         <div>
             <h1>Análisis fundamental</h1>
-            <div class="sub">Calidad del negocio, valuación, crecimiento, deuda y retorno al accionista · Alpha Vantage hoy: @Model.QuotaUsed de @Model.QuotaLimit consultas</div>
+            <div class="sub">Calidad del negocio, valuación, crecimiento, deuda y retorno al accionista · balances oficiales de la SEC, sin límite de consultas</div>
         </div>
         <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
             <input name="symbol" placeholder="Símbolo: MSFT, KO…" value="@Model.SelectedSymbol" autocomplete="off" />
@@ -52,14 +52,15 @@
     {
         var t = Tone(r.Score);
         if (r.Notice != null) { <div class="an-note">@r.Notice</div> }
+        if (!Model.SecUserAgentConfigured) { <div class="an-note">Configurá la variable <b>Sec__UserAgent</b> con tu nombre y email (por ejemplo "Agustin CapitalLoop tu@email.com"): la SEC lo pide para identificar a quien consulta y puede bloquear pedidos sin identificar.</div> }
 
         <div class="an-card">
             <div class="an-hero">
                 <div>
                     <div class="name">@r.Name <span class="an-muted">@r.Symbol</span></div>
-                    <div class="meta">@r.Sector @(string.IsNullOrEmpty(r.Industry) ? "" : "· " + r.Industry) · valor de mercado @Big(r.MarketCap) @r.Currency</div>
-                    <div class="mt-2"><span class="price">@N(r.Price)</span> <span class="an-muted">@r.Currency</span></div>
-                    <div class="an-small an-muted">Datos al @r.AsOfUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")@(r.Stale ? " (guardados: no se pudo actualizar)" : "") · confianza del análisis @r.Confidence%</div>
+                    <div class="meta">@(string.IsNullOrEmpty(r.Sector) ? r.Group : r.Sector) @(string.IsNullOrEmpty(r.Industry) ? "" : "· " + r.Industry) @(r.MarketCap.HasValue ? "· valor de mercado " + Big(r.MarketCap) + " USD" : "") · reporta en @r.Currency</div>
+                    <div class="mt-2"><span class="price">@N(r.Price)</span> <span class="an-muted">USD</span></div>
+                    <div class="an-small an-muted">Fuente: @r.Source · último informe @r.LastForm del @r.LastFiled?.ToString("dd/MM/yyyy") · cifras de @r.PeriodLabel@(r.Stale ? " · guardadas (no se pudo actualizar)" : "") · confianza del análisis @r.Confidence%</div>
                 </div>
                 <div class="d-flex align-items-center gap-3">
                     <div class="text-end">
@@ -105,10 +106,7 @@
                         <div class="val t-@pt">@(p.Score?.ToString() ?? "–")</div>
                     </div>
                 }
-                @if (!r.HasStatements)
-                {
-                    <div class="an-small an-muted mt-2">Sin estados contables: faltan ROIC, flujo de fondos, deuda neta y la historia. Se completan al abrir la ficha cuando hay cupo de Alpha Vantage.</div>
-                }
+
             </div>
 
             <div class="an-card c7">
@@ -185,7 +183,7 @@
         <div class="an-card">
             <h2>Valuación <small>¿el precio es razonable? · referencia del sector: P/E ~@N(r.SectorPE, "0") @(r.SectorEvEbitda.HasValue ? "· EV/EBITDA ~" + N(r.SectorEvEbitda, "0") : "")</small></h2>
             <div class="an-metrics">
-                <div class="an-metric @Lo(r.ForwardPE, r.SectorPE ?? 20, (r.SectorPE ?? 20) * 1.5m)"><div class="k">P/E esperado</div><div class="v">@N(r.ForwardPE, "0.0")</div><div class="h">Precio / ganancia del próximo año</div></div>
+                <div class="an-metric @Lo(r.ForwardPE, r.SectorPE ?? 20, (r.SectorPE ?? 20) * 1.5m)"><div class="k">P/E esperado</div><div class="v">@N(r.ForwardPE, "0.0")</div><div class="h">Según analistas (Alpha Vantage, opcional). Precio / ganancia del próximo año</div></div>
                 <div class="an-metric @Lo(r.TrailingPE, r.SectorPE ?? 20, (r.SectorPE ?? 20) * 1.5m)"><div class="k">P/E actual</div><div class="v">@N(r.TrailingPE, "0.0")</div><div class="h">Precio / ganancia de los últimos 12 meses</div></div>
                 <div class="an-metric @Lo(r.Peg, 1, 2.5m)"><div class="k">PEG</div><div class="v">@N(r.Peg, "0.00")</div><div class="h">P/E ajustado por crecimiento. &lt; 1 barato</div></div>
                 <div class="an-metric @Lo(r.EvToEbitda, r.SectorEvEbitda ?? 13, (r.SectorEvEbitda ?? 13) * 1.5m)"><div class="k">EV / EBITDA</div><div class="v">@N(r.EvToEbitda, "0.0")</div><div class="h">Valor de la empresa (con deuda) / EBITDA</div></div>
@@ -199,8 +197,8 @@
             <div class="an-card c6">
                 <h2>Crecimiento</h2>
                 <div class="an-metrics">
-                    <div class="an-metric @Hi(r.RevenueGrowthQ, 8, 0)"><div class="k">Ventas (interanual)</div><div class="v">@P(r.RevenueGrowthQ, "0.0", true)</div><div class="h">Último trimestre vs. un año antes</div></div>
-                    <div class="an-metric @Hi(r.EpsGrowthQ, 10, 0)"><div class="k">Ganancia por acción</div><div class="v">@P(r.EpsGrowthQ, "0.0", true)</div><div class="h">Último trimestre interanual</div></div>
+                    <div class="an-metric @Hi(r.RevenueGrowth, 8, 0)"><div class="k">Ventas (12 meses)</div><div class="v">@P(r.RevenueGrowth, "0.0", true)</div><div class="h">Últimos 12 meses vs. los 12 anteriores</div></div>
+                    <div class="an-metric @Hi(r.EpsGrowth, 10, 0)"><div class="k">Ganancia por acción (12 meses)</div><div class="v">@P(r.EpsGrowth, "0.0", true)</div><div class="h">Últimos 12 meses vs. los 12 anteriores</div></div>
                     <div class="an-metric @Hi(r.RevenueCagr3Y, 7, 0)"><div class="k">Ventas 3 años</div><div class="v">@P(r.RevenueCagr3Y, "0.0", true)</div><div class="h">Crecimiento anual compuesto</div></div>
                     <div class="an-metric @Hi(r.NetIncomeCagr3Y, 7, 0)"><div class="k">Ganancia 3 años</div><div class="v">@P(r.NetIncomeCagr3Y, "0.0", true)</div><div class="h">Crecimiento anual compuesto</div></div>
                 </div>
@@ -248,6 +246,7 @@
                 <p><b>Crecimiento (20%)</b>: ventas y ganancias, comparadas con lo esperable en su sector (tecnología ~15%, consumo ~6%, energía ~4%).</p>
                 <p><b>Salud financiera (20%)</b>: deuda contra patrimonio y contra EBITDA, liquidez y cobertura de intereses. En bancos y aseguradoras no aplica y se excluye.</p>
                 <p><b>Accionista (10%)</b>: dividendo sostenible y recompras de acciones (o dilución).</p>
+                <p><b>De dónde salen los datos</b>: ventas, ganancias, flujo de fondos, deuda y acciones vienen de los informes oficiales que la empresa presenta a la SEC (10-K anual y 10-Q trimestral; las extranjeras, 20-F anual). "Últimos 12 meses" suma el último año fiscal más lo acumulado del año en curso y resta lo del mismo período del año anterior. Los múltiplos (P/E, EV/EBITDA, rendimiento del flujo libre) se calculan con el precio actual. En ADRs o acciones con varias clases solo se calculan si se conoce cuántas acciones representa cada unidad, y en empresas que reportan en otra moneda no se calculan.</p>
                 <p class="mb-0"><b>Confianza</b> indica cuántos de los datos esperados estaban disponibles. Por debajo de 70%, tomá el puntaje con cautela. Las referencias de sector son aproximadas. Esto no es una recomendación de inversión.</p>
             </div>
         </details>
@@ -256,7 +255,7 @@
 else
 {
     <div class="an-card">
-        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count empresas · cada empresa nueva usa 1 de las @Model.QuotaLimit consultas diarias; lo ya consultado se guarda 24 h</small></h2>
+        <h2>@Model.ListTitle <small>@Model.ListSymbols.Count empresas · balances de la SEC (se guardan 24 h) y precio de Twelve Data</small></h2>
         @if (Model.ListSymbols.Count == 0)
         {
             <div class="an-muted">No hay empresas con balances para analizar en tu portafolio (los ETFs, cripto y acciones solo de BYMA no tienen). Buscá un símbolo arriba o elegí un grupo para explorar.</div>
@@ -274,7 +273,7 @@ else
                             <th data-k="v">Valuación</th>
                             <th data-k="g">Crecim.</th>
                             <th data-k="h">Salud</th>
-                            <th data-k="pe" class="num">P/E esp.</th>
+                            <th data-k="pe" class="num">P/E</th>
                             <th data-k="up" class="num">vs valor razonable</th>
                             <th data-k="ver">Veredicto</th>
                             <th data-k="pl" class="num">Tu resultado</th>
@@ -285,7 +284,7 @@ else
             </div>
         }
     </div>
-    <div class="an-foot">En la tabla se usa el resumen de cada empresa. Al abrir una ficha se suman los estados contables (3 consultas, se guardan 30 días) y el puntaje gana precisión.</div>
+    <div class="an-foot">Los balances salen de los informes oficiales presentados a la SEC (10-K, 10-Q y 20-F), sin límite diario. En la ficha se suma, si hay cupo, el consenso de analistas de Alpha Vantage.</div>
 }
 </div>
 
@@ -351,7 +350,7 @@ else
                         <td data-v="${esc(s)}"><span class="sym">${esc(s)}</span><div class="nm">${esc(r.name)}</div></td>
                         <td data-v="${r.score}">${minibar(r.score)}<div class="nm">confianza ${r.confidence}%</div></td>
                         ${cell(pill(r, 'Calidad'))}${cell(pill(r, 'Valuación'))}${cell(pill(r, 'Crecimiento'))}${cell(pill(r, 'Salud financiera'))}
-                        <td class="num" data-v="${r.forwardPE ?? ''}">${num(r.forwardPE, 1)}<div class="nm">sector ~${num(r.sectorPE, 0)}</div></td>
+                        <td class="num" data-v="${r.trailingPE ?? ''}">${num(r.trailingPE, 1)}<div class="nm">sector ~${num(r.sectorPE, 0)}</div></td>
                         <td class="num t-${signTone(r.upside)}" data-v="${r.upside ?? ''}">${pct(r.upside, 0)}<div class="nm">${esc(r.valuationLabel)}</div></td>
                         <td data-v="${r.score}"><span class="an-badge ${r.verdictTone}">${esc(r.verdict)}</span></td>
                         ${plCell}`;

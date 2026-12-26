@@ -21,11 +21,13 @@ builder.Services.AddSingleton<DataCache>();
 builder.Services.AddSingleton<ApiQuota>();
 builder.Services.AddHttpClient<IolClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient<MarketDataService>(c => c.Timeout = TimeSpan.FromSeconds(30));
-builder.Services.AddHttpClient<FundamentalAnalysisService>(c =>
-{
-    c.Timeout = TimeSpan.FromSeconds(30);
-    c.DefaultRequestHeaders.Add("User-Agent", "CapitalLoop/1.0");
-});
+builder.Services.AddHttpClient<FundamentalAnalysisService>(c => c.Timeout = TimeSpan.FromSeconds(30));
+// SEC EDGAR: estados contables oficiales, sin cupo diario. Pide User-Agent con nombre y email (Sec__UserAgent).
+builder.Services.AddHttpClient<SecEdgarClient>(c => c.Timeout = TimeSpan.FromSeconds(60))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
+    });
 builder.Services.AddScoped<TechnicalAnalysisService>();
 
 builder.Services.AddSession(options =>

@@ -47,8 +47,8 @@ namespace InvertirOnlineApp.Pages
                 Report = await _ta.AnalyzeAsync(SelectedSymbol, token, includeChart: true);
                 var holdings = await PortfolioHoldings.LoadAsync(_iol, token);
                 Holding = holdings.TryGetValue(SelectedSymbol, out var h) ? h.Holding : null;
-                // Fundamentales solo desde la caché: la ficha técnica no gasta cupo de Alpha Vantage.
-                Fundamental = await _fa.AnalyzeAsync(SelectedSymbol, Report.Currency == "USD" ? Report.Price : null, withStatements: false, cacheOnly: true);
+                // Fundamentales de la SEC (sin cupo); los analistas solo si ya estaban guardados.
+                Fundamental = await _fa.AnalyzeAsync(SelectedSymbol, token, includeAnalysts: false);
                 Decision = DecisionEngine.Combine(Fundamental.Error == null ? Fundamental : null, Report, Holding);
                 ViewData["Title"] = $"{SelectedSymbol} · Análisis técnico";
                 return;
