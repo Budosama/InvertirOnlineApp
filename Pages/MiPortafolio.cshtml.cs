@@ -12,13 +12,11 @@ namespace InvertirOnlineApp.Pages
 {
     public class MiPortafolioModel : PageModel
     {
-        private readonly CurrencyService _currencyService;
         private readonly BancoInfoService _bancoInfoService;
         private readonly EconomiaService _economiaService;
         private readonly IolService _iolService;
-        public MiPortafolioModel(CurrencyService currencyService, BancoInfoService bancoInfoService, EconomiaService economiaService, IolService iolService)
+        public MiPortafolioModel(BancoInfoService bancoInfoService, EconomiaService economiaService, IolService iolService)
         {
-            _currencyService = currencyService;
             _bancoInfoService = bancoInfoService;
             _economiaService = economiaService;
             _iolService = iolService;
@@ -48,15 +46,22 @@ namespace InvertirOnlineApp.Pages
         public decimal? Usd { get; set; } 
         public decimal? UsdYesterday { get; set; } 
 
+        /// <summary>
+        /// Lo que habría rendido un plazo fijo en esos días, renovándolo cada 30 días con los intereses
+        /// (así funciona en los bancos: cada período paga TNA × 30/365).
+        /// </summary>
         public decimal CalcularPorcentajePlazoFijoCompuesto(int dias)
         {
-            if (!Tna.HasValue) return 0; // sin datos de bancos no hay contra qué comparar
-            decimal? tasaDecimal = Tna / 100;
-            decimal tiempoEnAnios = dias / 365.0m; 
-            int n = 365;
-            decimal porcentajeCompuesto = (decimal)Math.Pow((double)(1 + tasaDecimal! / n), n * (double)tiempoEnAnios) - 1;
-            return porcentajeCompuesto * 100;
+            if (!Tna.HasValue || dias <= 0) return 0; // sin datos de bancos no hay contra qué comparar
+            var porPeriodo = (double)Tna.Value / 100 * 30 / 365;
+            return (decimal)(Math.Pow(1 + porPeriodo, dias / 30.0) - 1) * 100;
         }
+
+        /// <summary>Hora de los datos (Argentina), para mostrar cuándo se actualizó la página.</summary>
+        public DateTime Actualizado { get; } = InvertirOnlineApp.Services.Clock.ArgentinaNow;
+
+        /// <summary>Todas las operaciones en JSON, una sola vez para toda la página (antes se repetían en cada fila).</summary>
+        public string OperacionesJson => JsonSerializer.Serialize(Operaciones);
 
         public decimal CalcularValorizadoPrevio()
         {
@@ -95,7 +100,7 @@ namespace InvertirOnlineApp.Pages
 
         public string ObtenerFechaVencimiento(string? leacap) => InvertirOnlineApp.Services.LecapHelper.Slug(leacap);
 
-        public async Task<IActionResult> OnGetCurrencyValues()
+        private async Task LoadMarketContextAsync()
         {
             // if(!Btc.HasValue){
             //     Btc = await _currencyService.GetBTCValueInUSDAsync(); 
@@ -125,15 +130,13 @@ namespace InvertirOnlineApp.Pages
             }
             if (Tna.HasValue && Tna.Value >= 0)
             {
-                TnaPorMesResult = Tna.Value / 12;
-                TnaPorDiaResult = TnaPorMesResult / 30;
+                TnaPorMesResult = Tna.Value * 30 / 365;
+                TnaPorDiaResult = Tna.Value / 365;
             }
             if (!RiesgoPais.HasValue)
             {
                 RiesgoPais = await _economiaService.GetRiesgoPaisAsync();
             }
-
-            return new JsonResult(new { btc = Btc, usd = Usd }); 
         }
 
         public async Task<IActionResult> OnPostAsync()
@@ -237,7 +240,7 @@ namespace InvertirOnlineApp.Pages
         {           
             ViewData["Title"] = "Mi Portafolio";
 
-            await OnGetCurrencyValues();
+            await LoadMarketContextAsync();
 
             // Modo demo (solo en desarrollo): no hay token real de IOL.
             if (HttpContext.Session.GetString("IsDemo") == "true")
@@ -246,7 +249,7 @@ namespace InvertirOnlineApp.Pages
                 var demoFile = Path.Combine(env.ContentRootPath, "App_Data", "demo", "portafolio.json");
                 if (System.IO.File.Exists(demoFile))
                     PortafolioItems = JsonSerializer.Deserialize<List<Activo>>(await System.IO.File.ReadAllTextAsync(demoFile)) ?? new();
-                if (!Tna.HasValue) { Tna = 29m; TnaPorMesResult = Tna / 12; TnaPorDiaResult = Tna / 365; }
+                if (!Tna.HasValue) { Tna = 29m; TnaPorMesResult = Tna * 30 / 365; TnaPorDiaResult = Tna / 365; }
                 return;
             }
 
@@ -286,11 +289,11 @@ namespace InvertirOnlineApp.Pages
                                 
                                 if (portafolioResponse != null)
                                 {
-                                    PortafolioItems = portafolioResponse.activos;
+                                    PortafolioItems = portafolioResponse.activos ?? new List<Activo>();
                                     if (PortafolioItems != null && PortafolioItems.Any())
                                     {
-                                        DateTime fechaDesde = DateTime.Now.AddYears(-5);
-                                        DateTime fechaHasta = DateTime.Now;
+                                        DateTime fechaHasta = InvertirOnlineApp.Services.Clock.ArgentinaNow;
+                                        DateTime fechaDesde = fechaHasta.AddYears(-5);
                                         Operaciones = await ObtenerOperacionesFiltradas("terminadas", "todas", fechaDesde, fechaHasta, accessToken);                                     
 
                                         var simbolosTipoEspecial = PortafolioItems
@@ -307,43 +310,12 @@ namespace InvertirOnlineApp.Pages
                                             }
                                         }
 
-                                        var ventasPorSimbolo = Operaciones
-                                            .Where(o => o.tipo == "Venta")
-                                            .GroupBy(o => o.simbolo)
-                                            .Select(g => new
-                                            {
-                                                simbolo = g.Key,
-                                                fechaUltimaVenta = g.Max(o => o.fechaOperada),
-                                                sumatoriaMontoVentas = g.Sum(o => o.montoOperado)
-                                            }).ToList();
+                                        var inicios = InvertirOnlineApp.Services.PositionDates.Compute(Operaciones);
 
-                                        var comprasPorSimbolo = Operaciones
-                                            .Where(o => o.tipo == "Compra")
-                                            .GroupBy(o => o.simbolo)
-                                            .Select(g => new
-                                            {
-                                                simbolo = g.Key,
-                                                // Tomamos la fecha mínima de la compra solo si es posterior a la última venta
-                                                fechaPrimerCompra = g.Where(o =>
-                                                {
-                                                    var ultimaVenta = ventasPorSimbolo.FirstOrDefault(v => v.simbolo == g.Key)?.fechaUltimaVenta;
-                                                    // Si no existe venta, no filtramos
-                                                    if (ultimaVenta == null) return true;
-                                                    return o.fechaOperada > ultimaVenta; // Filtramos las compras anteriores a la última venta
-                                                })
-                                                .Min(o => o.fechaOperada), // Tomamos la mínima fecha que cumpla con la condición
-                                                sumatoriaMontoCompras = g.Sum(o => o.montoOperado)
-                                            })
-                                            .ToList();
-                                        
                                         foreach (var item in PortafolioItems)
                                         {
-                                            var compra = comprasPorSimbolo.FirstOrDefault(c => c.simbolo == item.titulo.simbolo);
-                                            
-                                            if (compra != null)
-                                            {
-                                                item.fechaPrimerCompra = compra.fechaPrimerCompra;
-                                            }
+                                            if (inicios.TryGetValue(item.titulo.simbolo, out var inicio))
+                                                item.fechaPrimerCompra = inicio;
 
                                             if (item.titulo.tipo == "TitulosPublicos")
                                             {
@@ -383,6 +355,8 @@ namespace InvertirOnlineApp.Pages
                             catch (JsonException ex)
                             {
                                 PortafolioData = $"Error al deserializar la respuesta: {ex.Message}";
+                                IolError = "IOL devolvió el portafolio en un formato inesperado. Probá recargar; si sigue, avisá.";
+                                Console.WriteLine($"IOL portafolio: no se pudo leer la respuesta: {ex.Message}");
                             }
                         }
                         else

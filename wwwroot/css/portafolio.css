@@ -36,7 +36,8 @@
 .r-row.gain { --cat: var(--c-gain); } .r-row.double { --cat: var(--c-double); }
 .r-row:hover .r-track { background: color-mix(in srgb, var(--c-line) 90%, transparent); }
 
-.pf-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .9rem; align-items: end; margin-bottom: 1.1rem; }
+.pf-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .9rem; align-items: start; margin-bottom: 1.1rem; }
+.pf-form > .btn { margin-top: 1.6rem; }
 .pf-form label { display: block; }
 
 .pf-summary { padding: 1.4rem 0 0; }
@@ -127,3 +128,10 @@
 }
 
 @media (max-width: 575.98px) { .dx-score { text-align: left; justify-content: start; } }
+
+.pf-fresh { font-size: var(--fs-sm); margin-top: .25rem !important; }
+.pf-fresh a { margin-left: .4rem; font-weight: 600; }
+.r-row.nodate { --cat: var(--c-neutral); }
+.legend .nodate i { background: var(--c-neutral); }
+.calc-msg { color: var(--c-warn); font-size: var(--fs-sm); margin: .5rem 0 0; }
+.calc-msg:empty { display: none; }

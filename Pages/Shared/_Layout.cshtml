@@ -1,4 +1,4 @@
-﻿@{
+@{
     var current = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
     string Cur(string p) => string.Equals(current, p, StringComparison.OrdinalIgnoreCase) ? "page" : "false";
 }
@@ -17,6 +17,9 @@
             if (dark) document.documentElement.classList.add('theme-dark');
         })();
     </script>
+    <meta name="description" content="Tu cuenta de InvertirOnline con análisis técnico y fundamental, comparada contra el plazo fijo." />
+    <meta name="theme-color" content="#17223a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/lib/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -24,6 +27,7 @@
     <link rel="stylesheet" href="~/InvertirOnlineApp.styles.css" asp-append-version="true" />
 </head>
 <body>
+    <div class="nav-progress" aria-hidden="true"></div>
     <script>if (document.documentElement.classList.contains('theme-dark')) document.body.classList.add('dark-mode');</script>
     <div class="shell">
         <div class="topbar">
@@ -76,7 +80,7 @@
         <div class="page">
             <main role="main">
                 @RenderBody()
-                <p class="print-note">CapitalLoop · @DateTime.Now.ToString("dd/MM/yyyy HH:mm") · Información orientativa, no es una recomendación de inversión.</p>
+                <p class="print-note">CapitalLoop, @InvertirOnlineApp.Services.Clock.ArgentinaNow.ToString("dd/MM/yyyy HH:mm"). Información orientativa, no es una recomendación de inversión.</p>
             </main>
         </div>
     </div>

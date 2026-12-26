@@ -1,4 +1,4 @@
-namespace InvertirOnlineApp.Models
+﻿namespace InvertirOnlineApp.Models
 {
     public class Titulo
     {
@@ -26,11 +26,14 @@ namespace InvertirOnlineApp.Models
         public object? parking { get; set; }
         public DateTime? fechaPrimerCompra { get; set; }
         public decimal? sumatoriaMontoCompras { get; set; }
+        /// <summary>Si se sabe desde cuándo tenés esta posición (sin fecha no se compara contra el plazo fijo).</summary>
+        public bool FechaConocida => fechaPrimerCompra.HasValue;
+
         public int DiasDesdePrimerCompra()
         {
             if (fechaPrimerCompra.HasValue)
             {
-                int rersultado = (DateTime.Now - fechaPrimerCompra.Value).Days;
+                int rersultado = (InvertirOnlineApp.Services.Clock.ArgentinaNow.Date - fechaPrimerCompra.Value.Date).Days;
                 if (rersultado >= 1)
                 {
                     return rersultado;

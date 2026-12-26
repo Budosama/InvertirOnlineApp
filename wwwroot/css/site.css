@@ -364,3 +364,31 @@ html.theme-dark .btn-close { filter: invert(1) grayscale(1) brightness(1.6); }
 .seg button + button { border-left: 1px solid var(--c-line-strong); }
 .seg button[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); }
 .seg button:disabled { opacity: .45; cursor: not-allowed; }
+
+.field-hint { display: block; margin-top: .3rem; font-size: var(--fs-xs); color: var(--c-muted); }
+
+/* Barra de carga al cambiar de página (las páginas que consultan IOL tardan unos segundos) */
+.nav-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 2000; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.nav-progress::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--c-accent); border-radius: 0 2px 2px 0; }
+body.navigating .nav-progress { opacity: 1; }
+body.navigating .nav-progress::before { animation: navbar 1.4s cubic-bezier(.4, 0, .2, 1) infinite; }
+@keyframes navbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { body.navigating .nav-progress::before { animation: none; width: 100%; opacity: .6; } }
+
+/* Encabezados ordenables con teclado */
+.table thead th[tabindex]:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+
+/* Páginas de estado (404, 429) y error */
+.estado { max-width: 34rem; padding: 3rem 0; }
+.estado-code { font-size: clamp(4rem, 12vw, 7rem); font-weight: 850; font-stretch: 125%; line-height: 1; letter-spacing: -.04em; margin: 0 0 .5rem; color: var(--c-line-strong); }
+.estado h1 { font-size: var(--fs-2xl); margin: 0 0 .5rem; }
+.estado p { color: var(--c-muted); }
+.estado-actions { display: flex; gap: .6rem; margin-top: 1.5rem; flex-wrap: wrap; }
+.estado-actions .btn { text-decoration: none; }
+body.estado-solo { display: grid; place-items: center; min-height: 100vh; padding: 1.5rem; }
+
+.list-tools { display: flex; justify-content: flex-end; margin-bottom: .8rem; }
+.rk-search-lite { position: relative; margin: 0; width: min(100%, 24rem); }
+.rk-search-lite i { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); color: var(--c-muted); font-size: .8rem; }
+.rk-search-lite input { padding-left: 2.1rem; }
+.estado-actions .btn, .estado-actions .btn-ghost { font-size: .95rem; padding: .55rem 1.1rem; }

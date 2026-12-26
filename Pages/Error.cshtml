@@ -3,14 +3,16 @@
 @{
     ViewData["Title"] = "Error";
 }
-
-<header class="page-head"><div><h1>Esta página falló</h1><p>Hubo un error al armarla. Suele pasar cuando una fuente externa (IOL, BCRA) no responde: volvé a intentar en unos minutos.</p></div></header>
-
-@if (Model.ShowRequestId)
-{
-    <p>
-        <strong>ID de la solicitud:</strong> <code>@Model.RequestId</code>
-    </p>
-}
-
-<a href="/Home" class="btn btn-primary mt-3">Ir al inicio</a>
+<section class="estado">
+    <p class="estado-code">500</p>
+    <h1>Esta página falló</h1>
+    <p>Hubo un error al armarla. Suele pasar cuando una fuente externa (IOL, BCRA) no responde por un momento: volvé a intentar en unos minutos.</p>
+    <div class="estado-actions">
+        <a class="btn btn-primary" href="javascript:location.reload()">Reintentar</a>
+        <a class="btn btn-ghost" href="/Home">Ir al inicio</a>
+    </div>
+    @if (Model.ShowRequestId)
+    {
+        <p class="field-hint" style="margin-top:2rem">Código para buscar el error en los registros: @Model.RequestId</p>
+    }
+</section>

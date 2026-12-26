@@ -3,13 +3,6 @@
 @using System.Text.Json
 
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-<script src="~/js/tablas.js"></script>
-<script src="~/js/cotizaciones.js"></script>
-
-<script>
-</script>
 
 @{ ViewData["Title"] = "Cotizaciones"; }
 <header class="page-head">
@@ -154,3 +147,7 @@ else
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/cotizaciones.js" asp-append-version="true"></script>
+}

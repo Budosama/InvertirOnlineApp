@@ -2,10 +2,6 @@
 @model InvertirOnlineApp.Pages.OperacionesModel
 
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-<script src="~/js/tablas.js"></script>
-<script src="~/js/operaciones.js"></script>
 
 @{ ViewData["Title"] = "Operaciones"; }
 <header class="page-head">
@@ -100,4 +96,8 @@
 else
 {
     <div class="empty"><strong>No hay operaciones en ese rango</strong>Ampliá las fechas o cambiá el estado.</div>
+}
+
+@section Scripts {
+    <script src="~/js/operaciones.js" asp-append-version="true"></script>
 }

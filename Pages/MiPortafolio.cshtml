@@ -4,7 +4,7 @@
 @functions {
     static string Raw(decimal? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     // Misma regla que los colores de la tabla: pérdida, debajo del plazo fijo, arriba, o más del doble.
-    static string Cat(decimal g, decimal? pf) => g < 0 ? "loss" : (pf.HasValue && g > pf * 2 ? "double" : (pf.HasValue && g > pf ? "gain" : "under"));
+    static string Cat(decimal g, decimal? pf) => g < 0 ? "loss" : pf == null ? "nodate" : (g > pf * 2 ? "double" : (g > pf ? "gain" : "under"));
 }
 @{
     ViewData["Title"] = "Mi portafolio";
@@ -15,35 +15,14 @@
 <link rel="stylesheet" href="~/css/dona.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/portafolio.css" asp-append-version="true" />
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
-<script src="~/js/tablas.js"></script>
-<script src="~/js/graficos.js"></script>
-<script src="~/js/mainPage.js"></script>
-<script src="~/js/operaciones.js"></script>
-<script src="~/js/cotizaciones.js"></script>
-
-<script>
-    var valorizadoPorTipo = @Html.Raw(JsonSerializer.Serialize(
-        Model.PortafolioItems
-            .GroupBy(item => item.titulo?.tipo)
-            .Select(grupo => new { Tipo = grupo.Key, ValorizadoTotal = grupo.Sum(item => item.valorizado) })
-            .ToList()
-    ));
-
-    var informePorTipo = @Html.Raw(JsonSerializer.Serialize(
-        Model.PortafolioItems
-            .GroupBy(item => item.titulo?.tipo)
-            .ToList()
-    ));
-</script>
-
 <header class="page-head">
     <div>
         <h1>Mi portafolio</h1>
         <p>Tus tenencias en IOL y cómo le van contra un plazo fijo de los mismos días.</p>
+        @if (items.Count > 0)
+        {
+            <p class="pf-fresh">Datos de IOL de las @Model.Actualizado.ToString("HH:mm") <a href="/MiPortafolio" title="Volver a traer los datos de IOL">Actualizar</a></p>
+        }
     </div>
     <div class="page-actions">
         <div class="seg" role="group" aria-label="Moneda" id="monedaSel" data-mep="@Raw(Model.Mep)">
@@ -83,7 +62,7 @@
     var desdeAyer = heroGan - ganPrevia;
 
     var rows = items.OrderByDescending(i => i.gananciaPorcentaje)
-        .Select(i => new { Sym = i.titulo?.simbolo, Tipo = i.titulo?.tipo, G = i.gananciaPorcentaje, Dias = i.DiasDesdePrimerCompra(), Pf = Model.CalcularPorcentajePlazoFijoCompuesto(i.DiasDesdePrimerCompra()) })
+        .Select(i => new { Sym = i.titulo?.simbolo, Tipo = i.titulo?.tipo, G = i.gananciaPorcentaje, Dias = i.DiasDesdePrimerCompra(), Known = i.FechaConocida, Pf = i.FechaConocida ? Model.CalcularPorcentajePlazoFijoCompuesto(i.DiasDesdePrimerCompra()) : 0m })
         .ToList();
     var lo = Math.Min(0m, rows.Min(r => r.G));
     var hi = Math.Max(1m, Math.Max(rows.Max(r => r.G), rows.Max(r => r.Pf)));
@@ -124,12 +103,15 @@
                     var r = rows[k];
                     var a = Math.Min(z, pos(r.G));
                     var w = Math.Abs(pos(r.G) - z);
-                    var cat = Cat(r.G, r.Pf);
-                    <div class="r-row @cat" title="@r.Sym: @r.G.ToString("0.0", ar) % en @r.Dias días; plazo fijo @r.Pf.ToString("0.0", ar) %">
+                    var cat = Cat(r.G, r.Known ? r.Pf : null);
+                    <div class="r-row @cat" title="@(r.Known ? $"{r.Sym}: {r.G.ToString("0.0", ar)} % en {r.Dias} días; plazo fijo {r.Pf.ToString("0.0", ar)} %" : $"{r.Sym}: {r.G.ToString("0.0", ar)} %. No encontramos la fecha de compra en tus operaciones de los últimos 5 años.")">
                         <span class="r-sym">@r.Sym</span>
                         <span class="r-track">
                             <i class="r-bar @(r.G < 0 ? "neg" : "")" style="left:@a.ToString(System.Globalization.CultureInfo.InvariantCulture)%;width:@w.ToString(System.Globalization.CultureInfo.InvariantCulture)%;--d:@(k * 35)ms"></i>
-                            <b class="r-pf" style="left:@pos(r.Pf).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></b>
+                            @if (r.Known)
+                            {
+                                <b class="r-pf" style="left:@pos(r.Pf).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></b>
+                            }
                         </span>
                         <span class="r-val">@r.G.ToString("0.0", ar) %</span>
                     </div>
@@ -141,6 +123,10 @@
                 <span class="gain"><i></i>Le gana al plazo fijo</span>
                 <span class="double"><i></i>Más del doble</span>
                 <span class="pf"><i></i>Plazo fijo</span>
+                @if (rows.Any(r => !r.Known))
+                {
+                    <span class="nodate"><i></i>Sin fecha de compra</span>
+                }
             </div>
         </div>
     </section>
@@ -157,6 +143,10 @@
                             <option value="@banco.tnaClientes">@banco.entidad</option>
                         }
             </select>
+            @if (Model.Bancos.Count == 0)
+            {
+                <small class="field-hint">No llegaron las tasas de los bancos. Escribí la TNA a mano.</small>
+            }
         </div>
         <div>
             <label for="tna">TNA del plazo fijo (%)</label>
@@ -191,18 +181,15 @@
         <thead>
             <tr>
                 <th>Símbolo</th>
-                <th>P. Compra</th>
-                <th>Dias</th> 
-                <th>Gan. PF(%)</th>              
+                <th title="Fecha en que empezó la posición que tenés hoy">Desde</th>
+                <th>Días</th>
+                <th title="Lo que habría rendido un plazo fijo en esos mismos días, renovando cada 30">Plazo fijo</th>
                 <th>Tipo</th>
                 <th>Cantidad</th>
-                @* <th>PPC</th>      *@
-                @*<th>Monto Inv.</th>*@
-                @* <th>Último Precio</th> *@
-                <th>Var. Diaria (%)</th>
-                <th>Gan. Diaria (%)</th>
-                <th>Gan. (%)</th>
-                <th>Gan. ($)</th>
+                <th title="Variación del precio en el día">Hoy</th>
+                <th title="Ganancia promedio por día desde la compra">Por día</th>
+                <th>Ganancia</th>
+                <th>Ganancia $</th>
                 <th>Valorizado</th>
                 <th>Detalle</th>
             </tr>
@@ -210,39 +197,41 @@
         <tbody>
             @foreach (var item in portafolioOrdenado)
             {
-                decimal? gananciaPF = Model.CalcularPorcentajePlazoFijoCompuesto(item.DiasDesdePrimerCompra());
+                var conFecha = item.FechaConocida;
+                decimal? gananciaPF = conFecha ? Model.CalcularPorcentajePlazoFijoCompuesto(item.DiasDesdePrimerCompra()) : null;
                 decimal? montoInvertido = item.cantidad * item.ppc;
-                decimal gananciaDiaria = item.gananciaPorcentaje / item.DiasDesdePrimerCompra();
+                decimal? gananciaDiaria = conFecha ? item.gananciaPorcentaje / item.DiasDesdePrimerCompra() : null;
+                var catCls = item.gananciaPorcentaje < 0 ? "text-danger" : !conFecha ? "" : item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning";
                 totalInvertido += montoInvertido;
 
                 <tr>
                     <td>@item.titulo?.simbolo</td>
-                    <td>@item.fechaPrimerCompra?.ToString("dd-MM-yyyy")</td>
-                    <td>@item.DiasDesdePrimerCompra()</td>
-                    <td>@gananciaPF?.ToString("F2") %</td>
+                    <td data-sort-value="@(item.fechaPrimerCompra?.ToString("yyyyMMdd") ?? "")">@(item.fechaPrimerCompra?.ToString("dd/MM/yyyy") ?? "–")</td>
+                    <td>@(conFecha ? item.DiasDesdePrimerCompra().ToString() : "–")</td>
+                    <td>@(gananciaPF?.ToString("N2", ar) is { } gpf ? gpf + " %" : "–")</td>
                     <td>@item.titulo?.tipo</td>
-                    <td class="cantidad">@item.cantidad.ToString("F0")</td>
+                    <td class="cantidad">@item.cantidad.ToString("N0", ar)</td>
                     @* <td>@item.ppc.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>   *@
                     @*<td>@montoInvertido?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>*@
                     @* <td>@item.ultimoPrecio.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td> *@
                     <td class="@(item.variacionDiaria < 0 ? "text-danger" : (item.variacionDiaria > 0 ? "text-success" : ""))">
-                        @item.variacionDiaria %
+                        @item.variacionDiaria.ToString("N2", ar) %
                     </td>
-                    <td class="@(gananciaDiaria < 0 ? "text-danger" : (gananciaDiaria > Model.TnaPorDiaResult * 2 ? "text-info" : (gananciaDiaria > Model.TnaPorDiaResult ? "text-success" : "text-warning")))">
-                        @gananciaDiaria.ToString("F2") %
+                    <td class="@(gananciaDiaria == null ? "" : gananciaDiaria < 0 ? "text-danger" : (gananciaDiaria > Model.TnaPorDiaResult * 2 ? "text-info" : (gananciaDiaria > Model.TnaPorDiaResult ? "text-success" : "text-warning")))">
+                        @(gananciaDiaria?.ToString("N3", ar) is { } gd ? gd + " %" : "–")
                     </td>
-                    <td class="@(item.gananciaPorcentaje < 0 ? "text-danger" : (item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : (item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning")))">
-                        @item.gananciaPorcentaje.ToString("F2") %
+                    <td class="@catCls">
+                        @item.gananciaPorcentaje.ToString("N2", ar) %
                     </td>
-                    <td data-ars="@Raw(item.gananciaDinero)" data-dec="2" class="ganancia @(item.gananciaDinero < 0 ? "text-danger" : (item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : (item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning")))">
+                    <td data-ars="@Raw(item.gananciaDinero)" data-dec="2" class="ganancia @(item.gananciaDinero < 0 ? "text-danger" : catCls)">
                         @item.gananciaDinero.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
                     </td>                   
                     <td class="valorizado" data-ars="@Raw(item.valorizado)" data-dec="2">@item.valorizado.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>
                     <td>
                         <button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#detalleModal"
-                                data-operaciones='@Html.Raw(Json.Serialize(Model.Operaciones))'
-                                onclick="enviarSimbolo('@item.titulo?.simbolo', this.dataset.operaciones)">
-                            <i class="fas fa-list"></i> 
+                                title="Ver las operaciones de @item.titulo?.simbolo" aria-label="Ver las operaciones de @item.titulo?.simbolo"
+                                onclick="enviarSimbolo('@item.titulo?.simbolo', window.OPERACIONES_JSON)">
+                            <i class="fas fa-list"></i>
                         </button>
 
                         @* <button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#detalleModal2"
@@ -251,25 +240,26 @@
                         </button>   *@
                         
                         <button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#calculadoraModal"
-                                onclick="abrirCalculadora('@item.titulo?.simbolo', '@item.cantidad', '@item.ppc', '@item.ultimoPrecio')">
+                                title="Calcular cuánto comprar para llegar a una ganancia" aria-label="Calculadora para @item.titulo?.simbolo"
+                                onclick="abrirCalculadora('@item.titulo?.simbolo', @Raw(item.cantidad), @Raw(item.ppc), @Raw(item.ultimoPrecio))">
                             <i class="fas fa-calculator"></i> 
                         </button>
 
                         @if (item.titulo?.tipo == "ACCIONES" || item.titulo?.tipo == "CEDEARS")
                         {
-                            <a href="https://www.tradingview.com/chart/JT6qEyhm/?symbol=@item.titulo?.simbolo" target="_blank" class="btn btn-link">
+                            <a href="https://www.tradingview.com/chart/JT6qEyhm/?symbol=@item.titulo?.simbolo" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
                                 <i class="fas fa-chart-line"></i>
                             </a>
                         }
                         else if (item.titulo?.tipo == "BONOS")
                         {
-                            <a href="https://www.rava.com/perfil/@item.titulo?.simbolo" target="_blank" class="btn btn-link">
+                            <a href="https://www.rava.com/perfil/@item.titulo?.simbolo" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
                                 <i class="fas fa-chart-line"></i>
                             </a>
                         }
                         else if (item.titulo?.tipo == "LEACAPS")
                         {
-                            <a href="https://iol.invertironline.com/titulo/cotizacion/BCBA/@item.titulo?.simbolo/@Model.ObtenerFechaVencimiento(item.titulo?.simbolo)/graficador" target="_blank" class="btn btn-link">
+                            <a href="https://iol.invertironline.com/titulo/cotizacion/BCBA/@item.titulo?.simbolo/@Model.ObtenerFechaVencimiento(item.titulo?.simbolo)/graficador" target="_blank" rel="noopener" class="btn btn-link" title="Ver el gráfico en otra pestaña" aria-label="Ver el gráfico de @item.titulo?.simbolo">
                                 <i class="fas fa-chart-line"></i>
                             </a>
                         }
@@ -287,12 +277,12 @@
     decimal? diferenciaPorcentaje = gananciaPromedio - gananciaNetaPrevia;
     decimal? diferenciaPesos = sumatoriaGanancia - gananciaNetaPreviaEnPesos;
 
-    var nombreImagen = "MiPortafolio_" + DateTime.Now.ToString("dd-MM-yyyy");
+    var nombreImagen = "MiPortafolio_" + Model.Actualizado.ToString("dd-MM-yyyy");
 
     <div id="contenidoImagen" class="divGenerarImagen pf-summary" data-nombre-img="@nombreImagen">
         <div class="pf-summary-head">
             <h2>Resumen</h2>
-            <span>@DateTime.Now.ToString("dd/MM/yyyy")</span>
+            <span>@Model.Actualizado.ToString("dd/MM/yyyy HH:mm")</span>
         </div>
 
         <div class="stat-row">
@@ -305,11 +295,11 @@
             </div>
             <div>
                 <span class="k">Ganancia neta (%)</span>
-                <span class="v">@gananciaPromedio?.ToString("F2") % <small class="@(diferenciaPorcentaje < 0 ? "text-danger" : "text-success")">(@diferenciaPorcentaje?.ToString("F2") %)</small></span>
+                <span class="v">@gananciaPromedio?.ToString("N2", ar) % <small class="@(diferenciaPorcentaje < 0 ? "text-danger" : "text-success")">(@diferenciaPorcentaje?.ToString("N2", ar) %)</small></span>
             </div>
             <div><span class="k">Saldo ayer</span><span class="v ocultable" data-ars="@Raw(valorizadoPrevio)" data-dec="2">@valorizadoPrevio?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
             <div><span class="k">Ganancia neta ayer</span><span class="v ocultable" data-ars="@Raw(gananciaNetaPreviaEnPesos)" data-dec="2">@gananciaNetaPreviaEnPesos?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
-            <div><span class="k">Ganancia neta ayer (%)</span><span class="v">@gananciaNetaPrevia?.ToString("F2") %</span></div>
+            <div><span class="k">Ganancia neta ayer (%)</span><span class="v">@gananciaNetaPrevia?.ToString("N2", ar) %</span></div>
         </div>
 
         <div class="pf-mix">
@@ -346,13 +336,13 @@
                                 <td>@item.Tipo</td>
                                 <td>
                                     <span class="weight"><i style="width:@(Math.Min(100m, item.PorcentajePortafolio ?? 0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
-                                    @item.PorcentajePortafolio!.Value.ToString("F2") %
+                                    @item.PorcentajePortafolio!.Value.ToString("N2", ar) %
                                 </td>
                                 <td data-ars="@Raw(item.GananciaTotalDolares)" data-dec="2" class="ganancia @(item.GananciaTotalDolares >= 0 ? "text-success" : "text-danger")">
                                     @item.GananciaTotalDolares.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
                                 </td>
                                 <td class="@(item.GananciaTotalPorcentaje >= 0 ? "text-success" : "text-danger")">
-                                    @item.GananciaTotalPorcentaje.ToString("F2") %
+                                    @item.GananciaTotalPorcentaje.ToString("N2", ar) %
                                 </td>
                             </tr>
                         }
@@ -372,7 +362,7 @@
                 var totalTipoActivo = grupo.Sum(item => item.valorizado - item.gananciaDinero);
                 var porcentajePortafolio = totalInvertido > 0 ? (totalTipoActivo / totalInvertido) * 100 : 0;
                 <figure>
-                    <figcaption>@tipoActivo <span>@porcentajePortafolio.Value.ToString("F1") %</span></figcaption>
+                    <figcaption>@tipoActivo <span>@porcentajePortafolio.Value.ToString("N1", ar) %</span></figcaption>
                     <div class="chart-container">
                         <canvas id="graficoDona'@tipoActivo'" width="400" height="400"></canvas>
                     </div>
@@ -505,8 +495,8 @@ else if (string.IsNullOrEmpty(Model.IolError))
                             <th>Símbolo</th>
                             <th>Cantidad</th>
                             <th>Precio</th>
-                            <th>Monto Inv.</th>
-                            <th>Monto Op.</th>
+                            <th>Monto invertido</th>
+                            <th>Monto operado</th>
                             <th>Comisión</th>
                         </tr>
                     </thead>
@@ -514,34 +504,8 @@ else if (string.IsNullOrEmpty(Model.IolError))
                     </tbody>
                 </table>
                 <div class="mt-3 text-end">
-                    <strong>Total Invertido: </strong><span id="totalInvertido">0</span>
+                    <strong>Total invertido: </strong><span id="totalInvertido">0</span>
                 </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="detalleModal2" tabindex="-1" aria-labelledby="detalleModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="detalleModalLabel">Detalle del Activo</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="simboloSeleccionado" />
-                <table class="table" id="tablaDetalle">
-                    <thead>
-                        <tr>
-                            <th>Simbolo</th>
-                            <th>Tendencia</th>
-                            <th>Cierre Anterior</th>
-                            <th>Plazo</th>
-                        </tr>
-                    </thead>
-                    <tbody id="detalleTableBody">
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>
@@ -551,11 +515,10 @@ else if (string.IsNullOrEmpty(Model.IolError))
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="calculadoraModalLabel">Calculadora de Ganancia</h5>
+                <h5 class="modal-title" id="calculadoraModalLabel">¿Cuánto comprar para llegar a una ganancia?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">    
-                <input type="hidden" id="simboloSeleccionado" />            
                 <input type="hidden" id="cantidadActual" />
                 <input type="hidden" id="ppc" />
                 <input type="hidden" id="ultimoPrecio" />
@@ -563,35 +526,38 @@ else if (string.IsNullOrEmpty(Model.IolError))
                 <div class="row">
                     <div class="col-md-6">
                         <p><strong>Símbolo:</strong> <span id="verSimbolo"></span></p>
-                        <p><strong>Cantidad Actual:</strong> <span id="verCantidadActual"></span></p>
+                        <p><strong>Cantidad:</strong> <span id="verCantidadActual"></span></p>
                     </div>
                      <div class="col-md-6">
-                        <p><strong>PPC:</strong> <span id="verPPC"></span></p>
-                        <p><strong>Último Precio:</strong> <span id="verUltimoPrecio"></span></p>
+                        <p><strong>Precio promedio de compra:</strong> <span id="verPPC"></span></p>
+                        <p><strong>Último precio:</strong> <span id="verUltimoPrecio"></span></p>
+                        <p><strong>Ganancia actual:</strong> <span id="verGananciaActual"></span></p>
                     </div>
                 </div>
 
                 <div class="row align-items-center mt-4">
                     <div class="col-auto">
-                        <label for="gananciaDeseada" class="form-label mb-0"><strong>Ganancia Deseada (%)</strong></label>
+                        <label for="gananciaDeseada" class="form-label mb-0"><strong>Ganancia total buscada (%)</strong></label>
                     </div>
                     <div class="col-auto">
-                        <input type="number" id="gananciaDeseada" class="form-control" placeholder="%" style="width: 100px;" />
+                        <input type="number" id="gananciaDeseada" class="form-control" placeholder="-10" step="0.1" style="width: 110px;" onkeydown="if(event.key==='Enter'){event.preventDefault();calcularAccionesAdicionales();}" />
                     </div>
                     <div class="col-auto">
                         <button type="button" class="btn btn-primary" onclick="calcularAccionesAdicionales()">Calcular</button>
                     </div>
                 </div>
 
+                <p class="field-hint mt-2">Comprar al precio actual acerca tu ganancia total a 0 %: sirve para promediar una pérdida (por ejemplo, pasar de −20 % a −10 %) o para bajar una ganancia.</p>
+                <p class="calc-msg" id="calcMensaje" role="status"></p>
                 <div class="mt-4 text-center d-none" id="resultadoCalculo">
-                    <p><strong>Para alcanzar la ganancia deseada, debe comprar:</strong></p>
+                    <p><strong>Para llegar a esa ganancia total, comprá:</strong></p>
                     <h5>
                         <span id="accionesAComprar">0</span>
                         <span id="verSimboloSeleccionado"></span> a un precio de 
                         <span id="verUltimoPrecioAComprar">0</span>
                     </h5>
                     <p>
-                        <strong>Total a Invertir:</strong> 
+                        <strong>Total a invertir:</strong> 
                         <span class="text-primary fw-bold" id="totalAInvertir">0</span>
                     </p>
                 </div>
@@ -600,14 +566,36 @@ else if (string.IsNullOrEmpty(Model.IolError))
     </div>
 </div>
 
+
+@section Scripts {
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="~/js/graficos.js" asp-append-version="true"></script>
+<script>
+    var valorizadoPorTipo = @Html.Raw(JsonSerializer.Serialize(
+        items
+            .GroupBy(item => item.titulo?.tipo)
+            .Select(grupo => new { Tipo = grupo.Key, ValorizadoTotal = grupo.Sum(item => item.valorizado) })
+            .ToList()
+    ));
+
+    var informePorTipo = @Html.Raw(JsonSerializer.Serialize(
+        items
+            .GroupBy(item => item.titulo?.tipo)
+            .ToList()
+    ));
+</script>
+<script>window.OPERACIONES_JSON = @Html.Raw(JsonSerializer.Serialize(Model.OperacionesJson));</script>
+<script src="~/js/mainPage.js" asp-append-version="true"></script>
+<script src="~/js/operaciones.js" asp-append-version="true"></script>
+<script src="~/js/cotizaciones.js" asp-append-version="true"></script>
+<script src="~/js/export.js" asp-append-version="true"></script>
+<script src="~/js/portafolio.js" asp-append-version="true"></script>
 <script>
     document.querySelectorAll('.iconoVerContainer').forEach(container => {
         container.innerHTML = iconoVer;
     });
 </script>
 
-<script src="~/js/export.js" asp-append-version="true"></script>
-<script src="~/js/portafolio.js" asp-append-version="true"></script>
 <script>
     (function () {
         const box = document.querySelector('.pf-export'), table = document.getElementById('tablaTenencias');
@@ -625,3 +613,4 @@ else if (string.IsNullOrEmpty(Model.IolError))
         Exporter.bind(box, table, opts);
     })();
 </script>
+}

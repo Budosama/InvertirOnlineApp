@@ -1,0 +1,32 @@
+@page
+@model InvertirOnlineApp.Pages.EstadoModel
+@{
+    if (!Model.LoggedIn) { Layout = null; }
+}
+@if (!Model.LoggedIn)
+{
+    @:<!DOCTYPE html><html lang="es"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @:<title>@Model.Title · CapitalLoop</title><link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @:</head><body class="estado-solo">
+}
+<section class="estado">
+    <p class="estado-code">@Model.Code</p>
+    <h1>@Model.Title</h1>
+    <p>@Model.Message</p>
+    <div class="estado-actions">
+        @if (Model.LoggedIn)
+        {
+            <a class="btn btn-primary" href="/Home">Ir al inicio</a>
+            <a class="btn btn-ghost" href="/MiPortafolio">Ver mi portafolio</a>
+        }
+        else
+        {
+            <a class="btn btn-primary" href="/Login">Ir al ingreso</a>
+        }
+    </div>
+</section>
+@if (!Model.LoggedIn)
+{
+    @:</body></html>
+}

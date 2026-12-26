@@ -124,20 +124,75 @@
     };
     document.querySelectorAll('[data-count]').forEach(countUp);
 
-    // ---- Indicador de orden en tablas (el orden lo hace tablas.js) ----------
-    document.addEventListener('click', (e) => {
-        const th = e.target.closest('.table thead th');
-        if (!th) return;
-        const next = th.dataset.sort === 'asc' ? 'desc' : 'asc';
-        th.closest('tr').querySelectorAll('th').forEach(x => delete x.dataset.sort);
-        th.dataset.sort = next;
-        if (!reduceMotion) {
-            const body = th.closest('table').tBodies[0];
-            if (body) setTimeout(() => [...body.rows].forEach(r => {
-                r.classList.remove('sort-flash'); void r.offsetWidth; r.classList.add('sort-flash');
-            }), 0);
-        }
+    // ---- Orden de tablas ------------------------------------------------------
+    // Click (o Enter) en un encabezado ordena la tabla. Entiende números argentinos ($ 1.234,56 / 12,5 %)
+    // y usa data-sort-value cuando la celda lo trae (por ejemplo, fechas).
+    const sortValue = (td) => {
+        if (!td) return null;
+        const raw = (td.dataset.sortValue ?? td.dataset.originalValue ?? td.textContent).trim();
+        if (raw === '' || raw === '–' || raw === '-' || raw === '***') return null;
+        const t = raw.replace(/US\$|\$|%|\s|\+/g, '').replace('−', '-');
+        if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$/.test(t) || /^-?\d+(,\d+)?$/.test(t)) return parseFloat(t.replace(/\./g, '').replace(',', '.'));
+        if (/^-?\d+(\.\d+)?$/.test(t)) return parseFloat(t);
+        return raw.toLowerCase();
+    };
+    const sortable = (th) => th.textContent.trim() !== '' && !th.classList.contains('nosort') && th.textContent.trim() !== 'Detalle';
+    const prepareTables = () => document.querySelectorAll('table.table:not([data-nosort])').forEach(table => {
+        if (!table.tHead || table.dataset.sortReady) return;
+        table.dataset.sortReady = '1';
+        [...table.tHead.rows[0].cells].forEach(th => {
+            if (!sortable(th)) return;
+            th.tabIndex = 0;
+            th.setAttribute('aria-sort', 'none');
+            if (!th.title) th.title = 'Ordenar por ' + th.textContent.trim().toLowerCase();
+        });
     });
+    const sortBy = (th) => {
+        const table = th.closest('table'), body = table.tBodies[0];
+        if (!body || !sortable(th)) return;
+        const idx = [...th.parentNode.cells].indexOf(th);
+        const rows = [...body.rows];
+        const vals = rows.map(r => sortValue(r.cells[idx]));
+        const numeric = vals.some(v => typeof v === 'number');
+        const prev = th.getAttribute('aria-sort');
+        const dir = prev === 'none' || !prev ? (numeric ? 'descending' : 'ascending') : prev === 'ascending' ? 'descending' : 'ascending';
+        const k = dir === 'ascending' ? 1 : -1;
+        const order = rows.map((r, i) => i).sort((i, j) => {
+            const a = vals[i], b = vals[j];
+            if (a === null && b === null) return 0;
+            if (a === null) return 1;          // vacíos siempre al final
+            if (b === null) return -1;
+            if (typeof a === 'number' && typeof b === 'number') return (a - b) * k;
+            return String(a).localeCompare(String(b), 'es') * k;
+        });
+        order.forEach(i => body.appendChild(rows[i]));
+        th.parentNode.querySelectorAll('th').forEach(x => { if (x.hasAttribute('aria-sort')) x.setAttribute('aria-sort', 'none'); delete x.dataset.sort; });
+        th.setAttribute('aria-sort', dir);
+        th.dataset.sort = dir === 'ascending' ? 'asc' : 'desc';
+        if (!reduceMotion) rows.forEach(r => { r.classList.remove('sort-flash'); void r.offsetWidth; r.classList.add('sort-flash'); });
+    };
+    prepareTables();
+    document.addEventListener('click', (e) => {
+        const th = e.target.closest('table.table:not([data-nosort]) thead th');
+        if (th) sortBy(th);
+    });
+    document.addEventListener('keydown', (e) => {
+        const th = e.target.closest && e.target.closest('table.table thead th[tabindex]');
+        if (th && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sortBy(th); }
+    });
+
+    // ---- Barra de carga al navegar --------------------------------------------
+    const startNav = () => document.body.classList.add('navigating');
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href]');
+        if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (a.target === '_blank' || a.hasAttribute('download')) return;
+        const url = new URL(a.href, location.href);
+        if (url.origin !== location.origin || url.hash && url.pathname === location.pathname || a.getAttribute('href').startsWith('javascript:')) return;
+        startNav();
+    });
+    document.addEventListener('submit', (e) => { if (!e.defaultPrevented && !e.target.closest('[data-no-progress]')) startNav(); });
+    window.addEventListener('pageshow', () => document.body.classList.remove('navigating'));
 
     // ---- Versión para imprimir (?print=1): abre el diálogo cuando terminaron los gráficos ----
     const params = new URLSearchParams(location.search);

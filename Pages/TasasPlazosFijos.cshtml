@@ -2,11 +2,6 @@
 @model InvertirOnlineApp.Pages.TasasPlazosFijosModel 
 @using System.Text.Json
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-
-<script src="~/js/tablas.js"></script>
-
 @{ ViewData["Title"] = "Tasas de bancos"; }
 <header class="page-head">
     <div>
@@ -40,7 +35,7 @@
                         {
                             <span class="weight"><i style="width:@((item.tnaClientes.Value / maxTna * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
                         }
-                        @(item.tnaClientes.HasValue ? (item.tnaClientes.Value * 100).ToString("F2") : "-") %
+                        @(item.tnaClientes.HasValue ? (item.tnaClientes.Value * 100).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) : "-") %
                     </td>          
                 </tr>
             }

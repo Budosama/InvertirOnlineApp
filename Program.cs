@@ -1,5 +1,14 @@
-﻿using InvertirOnlineApp.Services;
+﻿using System.IO.Compression;
+using System.Threading.RateLimiting;
+using InvertirOnlineApp.Services;
 using InvertirOnlineApp.Services.Data;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
+
+// Misma cultura en todas las máquinas (Render corre en Linux sin cultura; en Windows sería es-AR):
+// los números de los formularios llegan con punto decimal y los textos se formatean con es-AR a mano.
+System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,8 +20,9 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 builder.Services.AddHttpClient();
 builder.Services.AddRazorPages();
 builder.Services.AddTransient<CurrencyService>();
-builder.Services.AddTransient<BancoInfoService>();
-builder.Services.AddTransient<EconomiaService>();
+// Fuentes públicas (tasas, BCRA, riesgo país): con tiempo límite para que una caída no cuelgue la página
+builder.Services.AddHttpClient<BancoInfoService>(c => c.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient<EconomiaService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddTransient<BonosService>();
 builder.Services.AddTransient<IolService>();
 
@@ -35,8 +45,39 @@ builder.Services.AddHttpClient<SecEdgarClient>(c => c.Timeout = TimeSpan.FromSec
     });
 builder.Services.AddScoped<TechnicalAnalysisService>();
 
+// Páginas y archivos comprimidos (Render sirve todo por HTTPS)
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "image/svg+xml" });
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
+// Render pone un proxy adelante: así se ve la IP real del visitante y que la conexión es HTTPS
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+// Límite de intentos de ingreso: 8 por minuto por IP (frena a quien prueba contraseñas)
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+        HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/Login")
+            ? RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+            : RateLimitPartition.GetNoLimiter("libre"));
+});
+
 builder.Services.AddSession(options =>
 {
+    options.Cookie.Name = "CapitalLoop.Session";
     options.IdleTimeout = TimeSpan.FromMinutes(30);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
@@ -45,6 +86,8 @@ builder.Services.AddSession(options =>
 });
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
@@ -57,15 +100,47 @@ else
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseResponseCompression();
+
+// Encabezados de seguridad básicos
+app.Use(async (context, next) =>
+{
+    var h = context.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "SAMEORIGIN";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Los archivos con ?v= (asp-append-version) cambian de nombre cuando cambian: se pueden guardar un año
+    OnPrepareResponse = ctx =>
+    {
+        var req = ctx.Context.Request;
+        ctx.Context.Response.Headers.CacheControl = req.Query.ContainsKey("v") || req.Path.StartsWithSegments("/lib")
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=3600";
+    },
+});
+app.UseStatusCodePagesWithReExecute("/Estado", "?code={0}");
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseSession();
 
 // Sin sesión → al login (los pedidos AJAX reciben 401 en vez de una redirección)
 app.Use(async (context, next) =>
 {
-    if (string.IsNullOrEmpty(context.Session.GetString(IolClient.SessionToken)) && !context.Request.Path.StartsWithSegments("/Login"))
+    var path = context.Request.Path;
+    // Páginas públicas: ingreso, chequeo de salud de Render y la página de errores (404, 429...)
+    if (path.StartsWithSegments("/Login") || path.StartsWithSegments("/healthz") || path.StartsWithSegments("/Estado"))
+    {
+        await next();
+        return;
+    }
+    if (string.IsNullOrEmpty(context.Session.GetString(IolClient.SessionToken)))
     {
         if (context.Request.Query.ContainsKey("handler") || context.Request.Path.StartsWithSegments("/api"))
         {
@@ -75,9 +150,10 @@ app.Use(async (context, next) =>
         context.Response.Redirect("/Login");
         return;
     }
+    // Sesión de demo (solo en desarrollo): no hay token de IOL que renovar
+    if (context.Session.GetString("IsDemo") == "true") { await next(); return; }
     // Renueva el token de IOL si está por vencer (dura ~15 min). Así todas las páginas
     // leen de la sesión un token vigente sin tener que cambiar cada una.
-    if (!context.Request.Path.StartsWithSegments("/Login"))
     {
         var (_, state) = await context.RequestServices.GetRequiredService<IolClient>().GetTokenAsync(context);
         if (state == IolClient.TokenState.Expired)
@@ -96,6 +172,8 @@ app.Use(async (context, next) =>
 app.UseAuthorization();
 
 app.MapRazorPages();
+app.MapGet("/", () => Results.Redirect("/Home"));
+app.MapGet("/healthz", () => Results.Ok("ok"));
 
 // Dólar y bitcoin para la franja del menú (se pide desde el navegador; guardado 5 minutos).
 app.MapGet("/api/mercado", async (MarketQuotesService q) =>
@@ -111,6 +189,5 @@ app.MapGet("/api/mercado", async (MarketQuotesService q) =>
         stale = s.Stale,
     });
 });
-app.MapFallbackToPage("/Login");
 
 app.Run();

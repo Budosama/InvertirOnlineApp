@@ -2,11 +2,6 @@
 @model InvertirOnlineApp.Pages.VariablesEconomicasModel 
 @using System.Text.Json
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-
-<script src="~/js/tablas.js"></script>
-
 @{ ViewData["Title"] = "Variables del BCRA"; }
 <header class="page-head">
     <div>
@@ -21,8 +16,11 @@
         .OrderByDescending(item => item.descripcion)
         .ToList();
 
+   <div class="list-tools">
+       <label class="rk-search-lite"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="varSearch" class="form-control" placeholder="Buscar variable (inflación, reservas, tasa…)" aria-label="Buscar variable" /></label>
+   </div>
    <div class="table-wrap">
-   <table class="table">
+   <table class="table" id="varTable">
         <thead>
             <tr>
                 <th>Id</th>  
@@ -37,8 +35,8 @@
                 <tr>
                     <td>@item.idVariable</td> 
                     <td>@item.descripcion</td>      
-                    <td>@item.ultFechaInformada?.ToString("dd-MM-yyyy")</td>
-                    <td>@item.ultValorInformado?.ToString("F2")</td>    
+                    <td data-sort-value="@item.ultFechaInformada?.ToString("yyyyMMdd")">@item.ultFechaInformada?.ToString("dd/MM/yyyy")</td>
+                    <td>@item.ultValorInformado?.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>    
                 </tr>
             }
         </tbody>
@@ -48,4 +46,18 @@
 else
 {
     <div class="empty"><strong>No llegaron los datos del BCRA</strong>La API del Banco Central no respondió. Recargá la página en unos minutos.</div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            const q = document.getElementById('varSearch'), t = document.getElementById('varTable');
+            if (!q || !t) return;
+            const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            q.addEventListener('input', () => {
+                const v = norm(q.value.trim());
+                [...t.tBodies[0].rows].forEach(r => { r.hidden = v && !norm(r.textContent).includes(v); });
+            });
+        })();
+    </script>
 }

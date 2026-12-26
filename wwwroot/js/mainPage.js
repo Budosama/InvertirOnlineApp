@@ -26,54 +26,6 @@ $(document).ready(function () {
         $('#tna').val(tnaClientes); // Rellenar el input de TNA
     });  
     
-    document.getElementById('exportarExcel')?.addEventListener('click', function () {
-        // Seleccionar la tabla HTML
-        const tabla = document.querySelector('.table');
-        
-        // Crear una copia de la tabla para trabajar
-        const tablaCopia = tabla.cloneNode(true);
-        
-        // Eliminar la columna "Detalle" (última columna, índice 12)
-        tablaCopia.querySelectorAll('tr').forEach((fila) => {
-            const celdaDetalle = fila.children[12]; // Índice de la columna Detalle
-            if (celdaDetalle) {
-                fila.removeChild(celdaDetalle);
-            }
-        });
-        
-        // Iterar por cada fila de la tabla para aplicar cambios
-        tablaCopia.querySelectorAll('tr').forEach((fila) => {
-            fila.querySelectorAll('td').forEach((celda, indice) => {
-                // Reemplazar puntos solo en columnas específicas: PPC (6), Ganancia ($) (10), Valorizado (11)
-                if ([6, 10, 11].includes(indice)) {
-                    celda.textContent = celda.textContent.replace(/\./g, '').replace(/\,/g, '.');
-                }
-    
-                // Arreglar formato de fecha en columna P. Compra (1)
-                if (indice === 1) {
-                    const fechaOriginal = celda.textContent.trim();
-                    const partesFecha = fechaOriginal.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-                    if (partesFecha) {
-                        const dia = partesFecha[1].padStart(2, '0');
-                        const mes = partesFecha[2].padStart(2, '0');
-                        const anio = partesFecha[3];
-                        celda.textContent = `${dia}-${mes}-${anio}`;
-                    }
-                }
-            });
-        });
-    
-        // Crear un libro de Excel a partir de la tabla modificada
-        const workbook = XLSX.utils.book_new();
-        const worksheet = XLSX.utils.table_to_sheet(tablaCopia);
-    
-        // Agregar la hoja al libro
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Portafolio');
-    
-        // Exportar el archivo
-        XLSX.writeFile(workbook, 'portafolio.xlsx');
-    });     
-     
 });
 
 function enviarSimbolo(simbolo, operacionesJson) {
@@ -126,54 +78,53 @@ function enviarSimbolo(simbolo, operacionesJson) {
     });    
 }
 
+const ars = (v) => Number(v).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+
 function abrirCalculadora(simbolo, cantidad, ppc, ultimoPrecio) {
+    cantidad = Number(cantidad); ppc = Number(ppc); ultimoPrecio = Number(ultimoPrecio);
     document.getElementById('simboloSeleccionado').value = simbolo;
     document.getElementById('cantidadActual').value = cantidad;
     document.getElementById('ppc').value = ppc;
     document.getElementById('ultimoPrecio').value = ultimoPrecio;
 
     document.getElementById('verSimbolo').textContent = simbolo;
-    document.getElementById('verCantidadActual').textContent = cantidad.toString("F0");
-    document.getElementById('verPPC').textContent = ppc.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
-    document.getElementById('verUltimoPrecio').textContent = ultimoPrecio.toLocaleString("es-AR", { style: 'currency', currency: 'ARS' });
-
+    document.getElementById('verCantidadActual').textContent = cantidad.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+    document.getElementById('verPPC').textContent = ars(ppc);
+    document.getElementById('verUltimoPrecio').textContent = ars(ultimoPrecio);
+    const actual = ppc > 0 ? (ultimoPrecio / ppc - 1) * 100 : 0;
+    document.getElementById('verGananciaActual').textContent = actual.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' %';
     document.getElementById('verSimboloSeleccionado').textContent = simbolo;
+    document.getElementById('resultadoCalculo').classList.add('d-none');
+    document.getElementById('calcMensaje').textContent = '';
 }
 
+/**
+ * Cuántas unidades comprar al precio actual para que la ganancia total de la posición sea la deseada.
+ * Comprar al precio actual acerca tu ganancia total a 0 %: sirve para promediar una pérdida o para diluir una ganancia.
+ */
 function calcularAccionesAdicionales() {
-    const cantidadActual = parseFloat(document.getElementById('cantidadActual').value);
+    const C = parseFloat(document.getElementById('cantidadActual').value);
     const ppc = parseFloat(document.getElementById('ppc').value);
-    const ultimoPrecio = parseFloat(document.getElementById('ultimoPrecio').value);
-    const gananciaDeseada = parseFloat(document.getElementById('gananciaDeseada').value) / 100;
+    const P = parseFloat(document.getElementById('ultimoPrecio').value);
+    const g = parseFloat(String(document.getElementById('gananciaDeseada').value).replace(',', '.')) / 100;
+    const msg = document.getElementById('calcMensaje');
+    const res = document.getElementById('resultadoCalculo');
+    res.classList.add('d-none');
+    msg.textContent = '';
 
-    // Validación básica de datos ingresados
-    if (isNaN(gananciaDeseada)) {
-        alert('Por favor, ingrese un valor válido de ganancia deseada.');
+    if (isNaN(g)) { msg.textContent = 'Escribí la ganancia total que querés lograr, en %.'; return; }
+    const actual = P / ppc - 1;
+    const q = g !== 0 ? C * (P - (1 + g) * ppc) / (g * P) : -1;
+    if (!(q > 0) || !isFinite(q)) {
+        msg.textContent = `Comprando a ${ars(P)} tu ganancia total se acerca a 0 % (hoy es ${(actual * 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })} %). ` +
+            'Para llegar a ese número hace falta que suba el precio, no comprar más.';
         return;
     }
-
-    const costoAnterior = ppc * cantidadActual;
-
-    // Calcular el numerador y el denominador para Q2
-    const numerador = (ultimoPrecio * cantidadActual) - costoAnterior - (gananciaDeseada * costoAnterior);
-    const denominador = gananciaDeseada * ultimoPrecio;
-
-    // Verificar si el denominador es válido (no cero)
-    if (denominador == 0)
-    {
-        throw new ArgumentException("El denominador no puede ser cero.");
-    }
-
-    // Calcular la cantidad adicional de acciones
-    let acciones = numerador / denominador;
-    acciones = Math.round(Math.abs(acciones));
-    const totalAInvertir = acciones * ultimoPrecio;
-
-    // Mostrar resultado
-    document.getElementById('accionesAComprar').textContent = Math.round(acciones); // sin decimales
-    document.getElementById('verUltimoPrecioAComprar').textContent = ultimoPrecio.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
-    document.getElementById('totalAInvertir').textContent = totalAInvertir.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
-    document.getElementById('resultadoCalculo').classList.remove('d-none');
+    const acciones = Math.ceil(q);
+    document.getElementById('accionesAComprar').textContent = acciones.toLocaleString('es-AR');
+    document.getElementById('verUltimoPrecioAComprar').textContent = ars(P);
+    document.getElementById('totalAInvertir').textContent = ars(acciones * P);
+    res.classList.remove('d-none');
 }
 
 function toggleAllColumnsVisibility() {
