@@ -211,7 +211,29 @@ namespace InvertirOnlineApp.Pages
             }
         }
 
+        /// <summary>Diagnóstico y sugerencias (se muestra al final de la página).</summary>
+        public InvertirOnlineApp.Services.Analysis.PortfolioAdvisor.Diagnosis? Diagnostico { get; set; }
+        /// <summary>Dólar MEP (venta) para ver el portafolio en dólares.</summary>
+        public decimal? Mep { get; set; }
+
         public async Task OnGetAsync()
+        {
+            var quotes = HttpContext.RequestServices.GetRequiredService<InvertirOnlineApp.Services.Data.MarketQuotesService>();
+            var mepTask = quotes.GetAsync();
+            await LoadPortfolioAsync();
+            try { Mep = (await mepTask).Mep; } catch { Mep = null; }
+            if (PortafolioItems is { Count: > 0 })
+            {
+                try
+                {
+                    Diagnostico = InvertirOnlineApp.Services.Analysis.PortfolioAdvisor.Analyze(
+                        PortafolioItems, dias => Tna.HasValue ? CalcularPorcentajePlazoFijoCompuesto(dias) : 0, Mep);
+                }
+                catch (Exception ex) { Console.WriteLine($"Diagnóstico del portafolio: {ex}"); }
+            }
+        }
+
+        private async Task LoadPortfolioAsync()
         {           
             ViewData["Title"] = "Mi Portafolio";
 

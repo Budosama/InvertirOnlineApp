@@ -1,0 +1,57 @@
+/* Ranking por sector */
+.rk-steps { list-style: none; counter-reset: st; margin: 0 0 1.4rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .6rem 1.5rem; }
+.rk-steps li { counter-increment: st; position: relative; padding-left: 2.2rem; color: var(--muted); font-size: .9rem; max-width: 60ch; }
+.rk-steps li::before {
+    content: counter(st); position: absolute; left: 0; top: .05rem; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: .8rem; color: var(--c-on-accent); background: var(--accent);
+}
+.rk-steps b { color: var(--text); }
+
+.rk-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem 1.2rem; margin-bottom: .9rem; }
+.rk-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.rk-chips button {
+    font: 600 .85rem var(--ff); padding: .4rem .8rem; border-radius: 99px; cursor: pointer;
+    background: var(--panel); color: var(--text); border: 1px solid var(--c-line-strong); transition: background .15s, color .15s, border-color .15s;
+}
+.rk-chips button:hover { border-color: var(--accent); color: var(--accent); }
+.rk-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--c-on-accent); }
+.rk-right { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.rk-search { position: relative; margin: 0; }
+.rk-search i { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: .8rem; }
+.rk-search input {
+    font: .9rem var(--ff); padding: .45rem .75rem .45rem 2rem; width: 13rem; border-radius: var(--r-md);
+    background: var(--panel); color: var(--text); border: 1px solid var(--c-line-strong);
+}
+.rk-search input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.seg button:disabled[aria-pressed] { opacity: .45; }
+
+.rk-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; margin-bottom: 1.2rem; font-size: .88rem; color: var(--muted); }
+.rk-bar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s var(--ease); }
+.rk-status:not(.busy) .rk-bar { opacity: 0; transition: opacity .6s .4s; }
+.rk-status-actions { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.rk-status-actions .an-btn { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; text-decoration: none; cursor: pointer; }
+.rk-status-actions .an-btn.disabled { pointer-events: none; opacity: .5; }
+.rk-status.busy #rkRefresh i { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.rk-sector { margin-bottom: 1rem; }
+.rk-sector .an-card-head .an-btn { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; text-decoration: none; }
+.rk-sector h2 small { font-weight: 500; }
+.rk-table .rk-n { width: 2rem; color: var(--muted); font-weight: 700; }
+.rk-table tbody tr:first-child .rk-n { color: var(--accent); }
+.rk-table tr.in { animation: rk-in .45s var(--ease) both; }
+@keyframes rk-in { from { opacity: 0; transform: translateY(4px); background: color-mix(in srgb, var(--accent) 12%, transparent); } }
+.rk-go { text-align: right; }
+.rk-go a { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-left: .2rem; border-radius: var(--r-md); color: var(--muted); text-decoration: none; }
+.rk-go a:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rk-wait { color: var(--muted); padding: .8rem 0 .2rem; font-size: .9rem; }
+
+/* tabla plana solo para exportar: fuera de la pantalla pero renderizada */
+.rk-flat { position: absolute; left: -10000px; top: 0; width: 1200px; }
+
+@media (max-width: 700px) {
+    .rk-search input { width: 100%; }
+    .rk-right, .rk-search { width: 100%; }
+    .rk-status { grid-template-columns: 1fr; }
+}

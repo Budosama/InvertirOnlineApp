@@ -2,6 +2,7 @@
 @model InvertirOnlineApp.Pages.MiPortafolioModel 
 @using System.Text.Json
 @functions {
+    static string Raw(decimal? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     // Misma regla que los colores de la tabla: pérdida, debajo del plazo fijo, arriba, o más del doble.
     static string Cat(decimal g, decimal? pf) => g < 0 ? "loss" : (pf.HasValue && g > pf * 2 ? "double" : (pf.HasValue && g > pf ? "gain" : "under"));
 }
@@ -45,6 +46,10 @@
         <p>Tus tenencias en IOL y cómo le van contra un plazo fijo de los mismos días.</p>
     </div>
     <div class="page-actions">
+        <div class="seg" role="group" aria-label="Moneda" id="monedaSel" data-mep="@Raw(Model.Mep)">
+            <button type="button" data-moneda="ARS" aria-pressed="true">$</button>
+            <button type="button" data-moneda="USD" aria-pressed="false" title="Ver en dólares, al dólar MEP">US$</button>
+        </div>
         <button type="button" class="btn-icon" onclick="toggleAllColumnsVisibility()" title="Ocultar o mostrar los montos" aria-label="Ocultar o mostrar los montos">
             <i class="fas fa-eye" id="ojito-general"></i>
         </button>
@@ -88,19 +93,20 @@
     <section class="pf-hero">
         <div class="pf-total">
             <span class="k">Valor de la cartera</span>
-            <span class="big ocultable" data-count="@heroValor.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-decimals="2" data-prefix="$ ">@heroValor.ToString("C2", ar)</span>
+            <span class="big ocultable" data-ars="@Raw(heroValor)" data-dec="2" data-count="@heroValor.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-decimals="2" data-prefix="$ ">@heroValor.ToString("C2", ar)</span>
+            <p class="usd-note" hidden></p>
             <dl class="pf-facts">
                 <div>
                     <dt>Ganancia total</dt>
-                    <dd class="@(heroGan < 0 ? "text-danger" : "text-success")"><span class="ocultable">@heroGan.ToString("C0", ar)</span> <small>@heroPct.ToString("+0.0;-0.0", ar) %</small></dd>
+                    <dd class="@(heroGan < 0 ? "text-danger" : "text-success")"><span class="ocultable" data-ars="@Raw(heroGan)">@heroGan.ToString("C0", ar)</span> <small>@heroPct.ToString("+0.0;-0.0", ar) %</small></dd>
                 </div>
                 <div>
                     <dt>Cambio desde ayer</dt>
-                    <dd class="@(desdeAyer < 0 ? "text-danger" : "text-success")"><span class="ocultable">@desdeAyer?.ToString("+$ #,##0;-$ #,##0", ar)</span></dd>
+                    <dd class="@(desdeAyer < 0 ? "text-danger" : "text-success")"><span class="ocultable" data-ars="@Raw(desdeAyer)" data-sign="1">@desdeAyer?.ToString("+$ #,##0;-$ #,##0", ar)</span></dd>
                 </div>
                 <div>
                     <dt>Invertido</dt>
-                    <dd><span class="ocultable">@heroInv.ToString("C0", ar)</span></dd>
+                    <dd><span class="ocultable" data-ars="@Raw(heroInv)">@heroInv.ToString("C0", ar)</span></dd>
                 </div>
                 <div>
                     <dt>Tenencias</dt>
@@ -228,10 +234,10 @@
                     <td class="@(item.gananciaPorcentaje < 0 ? "text-danger" : (item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : (item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning")))">
                         @item.gananciaPorcentaje.ToString("F2") %
                     </td>
-                    <td class="ganancia @(item.gananciaDinero < 0 ? "text-danger" : (item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : (item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning")))">
+                    <td data-ars="@Raw(item.gananciaDinero)" data-dec="2" class="ganancia @(item.gananciaDinero < 0 ? "text-danger" : (item.gananciaPorcentaje > gananciaPF * 2 ? "text-info" : (item.gananciaPorcentaje > gananciaPF ? "text-success" : "text-warning")))">
                         @item.gananciaDinero.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
                     </td>                   
-                    <td class="valorizado">@item.valorizado.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>
+                    <td class="valorizado" data-ars="@Raw(item.valorizado)" data-dec="2">@item.valorizado.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>
                     <td>
                         <button type="button" class="btn btn-link" data-bs-toggle="modal" data-bs-target="#detalleModal"
                                 data-operaciones='@Html.Raw(Json.Serialize(Model.Operaciones))'
@@ -290,19 +296,19 @@
         </div>
 
         <div class="stat-row">
-            <div><span class="k">Total invertido</span><span class="v ocultable">@totalInvertido?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
-            <div><span class="k">Saldo total</span><span class="v ocultable">@sumatoriaValorizado?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
+            <div><span class="k">Total invertido</span><span class="v ocultable" data-ars="@Raw(totalInvertido)" data-dec="2">@totalInvertido?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
+            <div><span class="k">Saldo total</span><span class="v ocultable" data-ars="@Raw(sumatoriaValorizado)" data-dec="2">@sumatoriaValorizado?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
             <div>
                 <span class="k">Ganancia neta</span>
-                <span class="v"><span class="ocultable">@sumatoriaGanancia?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span>
-                <small class="ocultable @(diferenciaPesos < 0 ? "text-danger" : "text-success")">(@diferenciaPesos?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR")))</small></span>
+                <span class="v"><span class="ocultable" data-ars="@Raw(sumatoriaGanancia)" data-dec="2">@sumatoriaGanancia?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span>
+                <small class="ocultable @(diferenciaPesos < 0 ? "text-danger" : "text-success")">(<span data-ars="@Raw(diferenciaPesos)" data-dec="2">@diferenciaPesos?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span>)</small></span>
             </div>
             <div>
                 <span class="k">Ganancia neta (%)</span>
                 <span class="v">@gananciaPromedio?.ToString("F2") % <small class="@(diferenciaPorcentaje < 0 ? "text-danger" : "text-success")">(@diferenciaPorcentaje?.ToString("F2") %)</small></span>
             </div>
-            <div><span class="k">Saldo ayer</span><span class="v ocultable">@valorizadoPrevio?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
-            <div><span class="k">Ganancia neta ayer</span><span class="v ocultable">@gananciaNetaPreviaEnPesos?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
+            <div><span class="k">Saldo ayer</span><span class="v ocultable" data-ars="@Raw(valorizadoPrevio)" data-dec="2">@valorizadoPrevio?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
+            <div><span class="k">Ganancia neta ayer</span><span class="v ocultable" data-ars="@Raw(gananciaNetaPreviaEnPesos)" data-dec="2">@gananciaNetaPreviaEnPesos?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
             <div><span class="k">Ganancia neta ayer (%)</span><span class="v">@gananciaNetaPrevia?.ToString("F2") %</span></div>
         </div>
 
@@ -342,7 +348,7 @@
                                     <span class="weight"><i style="width:@(Math.Min(100m, item.PorcentajePortafolio ?? 0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
                                     @item.PorcentajePortafolio!.Value.ToString("F2") %
                                 </td>
-                                <td class="ganancia @(item.GananciaTotalDolares >= 0 ? "text-success" : "text-danger")">
+                                <td data-ars="@Raw(item.GananciaTotalDolares)" data-dec="2" class="ganancia @(item.GananciaTotalDolares >= 0 ? "text-success" : "text-danger")">
                                     @item.GananciaTotalDolares.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
                                 </td>
                                 <td class="@(item.GananciaTotalPorcentaje >= 0 ? "text-success" : "text-danger")">
@@ -374,6 +380,101 @@
             }
         </div>
     </div>
+
+    @if (Model.Diagnostico is { } dx && dx.Count > 0)
+    {
+        var dxTone = dx.Score >= 85 ? "good" : dx.Score >= 70 ? "ok" : dx.Score >= 50 ? "warn" : "bad";
+        var issues = dx.Findings.Where(x => x.Tone != "good").ToList();
+        var goods = dx.Findings.Where(x => x.Tone == "good").ToList();
+        var bars = new[] { ("Moneda y riesgo", dx.ByExposure), ("Tipo de activo", dx.ByType), ("Sector de las acciones", dx.BySector) };
+        <section class="dx" id="diagnostico" aria-labelledby="dxTitle">
+            <header class="dx-head">
+                <div>
+                    <h2 id="dxTitle">Diagnóstico de tu cartera</h2>
+                    <p>Reglas simples sobre concentración, sectores, moneda y rendimiento, calculadas con tus tenencias de hoy.</p>
+                </div>
+                <div class="dx-score @dxTone" title="Empieza en 100 y resta por cada alerta: 15 las importantes, 8 las moderadas.">
+                    <b data-count="@dx.Score">@dx.Score</b><span>de 100</span>
+                    <em>@dx.ScoreLabel</em>
+                </div>
+            </header>
+
+            <div class="dx-comp">
+                @foreach (var (titulo, slices) in bars)
+                {
+                    if (slices.Count == 0) { continue; }
+                    <div class="dx-block">
+                        <h3>@titulo</h3>
+                        <div class="dx-bar" role="img" aria-label="@string.Join(", ", slices.Select(x => $"{x.Name} {x.Pct.ToString("0", ar)} %"))">
+                            @for (var k = 0; k < slices.Count; k++)
+                            {
+                                <i style="--w:@slices[k].Pct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;--c:var(--p@(k % 8 + 1));--d:@(k * 60)ms" title="@slices[k].Name: @slices[k].Pct.ToString("0.#", ar) %"></i>
+                            }
+                        </div>
+                        <ul class="dx-legend">
+                            @for (var k = 0; k < slices.Count; k++)
+                            {
+                                <li><i style="--c:var(--p@(k % 8 + 1))"></i>@slices[k].Name <b>@slices[k].Pct.ToString("0", ar) %</b></li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </div>
+
+            <div class="dx-cols">
+                <div>
+                    <h3>Qué mejorar, en orden</h3>
+                    @if (issues.Count == 0)
+                    {
+                        <p class="dx-empty">No encontramos nada importante para corregir.</p>
+                    }
+                    <ol class="dx-list">
+                        @foreach (var x in issues)
+                        {
+                            <li class="dx-f @x.Tone">
+                                <strong>@x.Title</strong>
+                                <p>@x.Detail</p>
+                                @if (x.Action != null) { <p class="dx-act">@x.Action</p> }
+                                @if (x.Link != null) { <a href="@x.Link">@x.LinkText</a> }
+                            </li>
+                        }
+                    </ol>
+                </div>
+                <aside>
+                    @if (goods.Count > 0)
+                    {
+                        <h3>Lo que está bien</h3>
+                        <ul class="dx-goods">
+                            @foreach (var x in goods)
+                            {
+                                <li><i class="fas fa-check"></i><span><strong>@x.Title</strong>@x.Detail</span></li>
+                            }
+                        </ul>
+                    }
+                    <div class="dx-next" id="dxNext"
+                         data-missing="@System.Text.Json.JsonSerializer.Serialize(dx.MissingSectors)"
+                         data-owned="@System.Text.Json.JsonSerializer.Serialize(Model.PortafolioItems.Select(i => i.titulo?.simbolo ?? "").Where(x => x != ""))">
+                        <h3>Para tu próximo aporte</h3>
+                        <ul>
+                            @foreach (var o in dx.Overweight)
+                            {
+                                <li>No le sumes a <b>@o</b>: ya pesa mucho en la cartera.</li>
+                            }
+                            @foreach (var sec in dx.MissingSectors.Take(4))
+                            {
+                                <li data-sector="@sec">Sumá <b>@sec.ToLowerInvariant()</b>, que hoy no tenés o pesa poco. <span class="dx-picks"><a href="/Ranking?sector=@Uri.EscapeDataString(sec)">Ver las mejores del sector</a></span></li>
+                            }
+                            @if (dx.Overweight.Count == 0 && dx.MissingSectors.Count == 0)
+                            {
+                                <li>La cartera está pareja: repartí el aporte en proporción a lo que ya tenés.</li>
+                            }
+                        </ul>
+                    </div>
+                </aside>
+            </div>
+            <p class="dx-foot">Diagnóstico automático con reglas generales. No es una recomendación de inversión: tené en cuenta tus objetivos y tu horizonte.</p>
+        </section>
+    }
 }
 else if (string.IsNullOrEmpty(Model.IolError))
 {
@@ -506,6 +607,7 @@ else if (string.IsNullOrEmpty(Model.IolError))
 </script>
 
 <script src="~/js/export.js" asp-append-version="true"></script>
+<script src="~/js/portafolio.js" asp-append-version="true"></script>
 <script>
     (function () {
         const box = document.querySelector('.pf-export'), table = document.getElementById('tablaTenencias');

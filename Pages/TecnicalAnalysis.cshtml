@@ -29,6 +29,10 @@
             <input name="symbol" placeholder="Símbolo: AAPL, MELI…" value="@Model.SelectedSymbol" autocomplete="off" />
             <button type="submit">Analizar</button>
             <select onchange="location.href = this.value ? '/TecnicalAnalysis?group=' + encodeURIComponent(this.value) : '/TecnicalAnalysis'">
+                @if (Model.SelectedGroup?.StartsWith("sel:") == true)
+                {
+                    <option selected disabled>@Model.ListTitle</option>
+                }
                 <option value="" selected="@(Model.SelectedGroup == null && Model.SelectedSymbol == null)">Mi portafolio</option>
                 @foreach (var g in AssetCatalog.Groups)
                 {

@@ -1,4 +1,4 @@
-namespace InvertirOnlineApp.Services.Data
+﻿namespace InvertirOnlineApp.Services.Data
 {
     /// <summary>
     /// De dónde salen las velas de un activo.
@@ -117,6 +117,8 @@ namespace InvertirOnlineApp.Services.Data
             }
             if (BySymbol.TryGetValue(symbol + "/USD", out a)) return a;
             if (symbol.Contains('/')) return new Asset(symbol, symbol, "Cripto", symbol, null, IsCrypto: true);
+            // Empresas del ranking que no están en el catálogo: mismo nombre y sector que en el ranking
+            if (ScreenerUniverse.Find(symbol) is { } e) return new Asset(symbol, e.Name, e.Group, symbol, symbol.Replace('.', '-'));
             return new Asset(symbol, symbol, "Otros", symbol, symbol.Replace('.', '-'));
         }
 

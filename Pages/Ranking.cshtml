@@ -1,0 +1,78 @@
+@page
+@model InvertirOnlineApp.Pages.RankingModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Ranking por sector";
+}
+<link rel="stylesheet" href="~/css/analysis.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/ranking.css" asp-append-version="true" />
+
+<div class="an rk">
+    <div class="an-head">
+        <div>
+            <h1>Ranking por sector</h1>
+            <div class="an-small">Empresas de EE.UU. con CEDEAR, ordenadas por la calidad del negocio según sus balances oficiales (SEC).</div>
+        </div>
+    </div>
+
+    <ol class="rk-steps">
+        <li><b>Elegí por el negocio.</b> El puntaje mira rentabilidad, crecimiento, deuda y cómo trata al accionista. No mira el precio.</li>
+        <li><b>Después, el momento.</b> Abrí el análisis técnico de las que te interesan para ver si el precio acompaña.</li>
+    </ol>
+
+    @if (!Model.SecUserAgentConfigured)
+    {
+        <div class="an-note">Configurá la variable <b>Sec__UserAgent</b> con tu nombre y email: la SEC lo pide para identificar a quien consulta.</div>
+    }
+
+    <div class="rk-tools">
+        <div class="rk-chips" role="group" aria-label="Sector" id="rkSectors">
+            <button type="button" data-sector="" aria-pressed="true">Todos</button>
+            @foreach (var s in Model.Sectors)
+            {
+                <button type="button" data-sector="@s" aria-pressed="false">@s</button>
+            }
+        </div>
+        <div class="rk-right">
+            <label class="rk-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="rkSearch" placeholder="Buscar empresa" aria-label="Buscar empresa" /></label>
+            <div class="seg" role="group" aria-label="Cantidad por sector" id="rkTop">
+                <button type="button" data-top="3" aria-pressed="false">Top 3</button>
+                <button type="button" data-top="5" aria-pressed="true">Top 5</button>
+                <button type="button" data-top="10" aria-pressed="false">Top 10</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="rk-status" id="rkStatus" aria-live="polite">
+        <div class="rk-bar"><i id="rkBar"></i></div>
+        <span id="rkText">Preparando…</span>
+        <span class="rk-status-actions">
+            <a class="an-btn ghost" id="rkTech" href="#"><i class="fas fa-chart-line"></i> Ver el momento técnico del top</a>
+            <span class="an-export" id="rkExport">
+                <button type="button" class="an-btn ghost" data-export="xlsx"><i class="fas fa-file-excel"></i> Excel</button>
+                <button type="button" class="an-btn ghost" data-export="pdf"><i class="fas fa-file-pdf"></i> PDF</button>
+            </span>
+            <button type="button" class="an-btn ghost" id="rkRefresh" title="Volver a calcular con los últimos balances"><i class="fas fa-rotate"></i></button>
+        </span>
+    </div>
+
+    <div id="rkResults"></div>
+
+    <table class="an-table rk-flat" id="rkFlat" aria-hidden="true"><thead></thead><tbody></tbody></table>
+
+    <div class="an-foot">
+        El puntaje del negocio va de 0 a 100: calidad (rentabilidad y márgenes), crecimiento, salud financiera (deuda y liquidez) y accionista (dividendos y recompras), con umbrales propios de cada sector.
+        No incluye el precio para que todas se comparen igual. La columna de precio aparece cuando la empresa ya se analizó antes (no gasta consultas).
+        Empresas con datos incompletos (confianza menor a 60 %) quedan afuera del top.
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/analysis.js" asp-append-version="true"></script>
+    <script src="~/js/export.js" asp-append-version="true"></script>
+    <script>
+        window.RK_UNIVERSE = @Html.Raw(JsonSerializer.Serialize(Model.Universe.Select(e => new { symbol = e.Symbol, name = e.Name, sector = e.Sector })));
+        window.RK_SECTORS = @Html.Raw(JsonSerializer.Serialize(Model.Sectors));
+    </script>
+    <script src="~/js/ranking.js" asp-append-version="true"></script>
+}

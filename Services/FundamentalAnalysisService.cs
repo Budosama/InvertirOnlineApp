@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using InvertirOnlineApp.Models;
 using InvertirOnlineApp.Services.Analysis;
 using InvertirOnlineApp.Services.Data;
@@ -69,6 +69,31 @@ namespace InvertirOnlineApp.Services
             report.AsOfUtc = sec.AsOfUtc;
             report.Stale = sec.Stale;
             return report;
+        }
+
+        public record RankingResult(FundamentalReport Business, FundamentalReport? Valued);
+
+        /// <summary>
+        /// Para el ranking: solo balances de la SEC (sin cupo). El puntaje del negocio se calcula sin precio,
+        /// igual para todas, así el orden es comparable. Si ya hay velas guardadas (porque se analizó antes),
+        /// se agrega la valuación como dato aparte, sin gastar consultas.
+        /// </summary>
+        public async Task<RankingResult> AnalyzeForRankingAsync(Asset asset)
+        {
+            var sec = await _sec.GetFundamentalsAsync(asset.UsTicker!);
+            if (sec.Data == null)
+                return new RankingResult(new FundamentalReport { Symbol = asset.Symbol, Name = asset.Name, Group = asset.Group, Error = sec.Error }, null);
+            var business = FundamentalEngine.Build(asset, sec.Data, null, null);
+            business.AsOfUtc = sec.AsOfUtc;
+            FundamentalReport? valued = null;
+            var candles = _cache.Peek<List<Candle>>($"candles_td_{asset.TwelveDataSymbol}").Value;
+            if (candles is { Count: > 0 })
+            {
+                var year = candles.Skip(Math.Max(0, candles.Count - 252)).ToList();
+                var av = await GetAnalystOverviewAsync(asset.UsTicker!, false);
+                valued = FundamentalEngine.Build(asset, sec.Data, av, new FundamentalEngine.MarketSnapshot(candles[^1].Close, year.Max(c => c.High), year.Min(c => c.Low)));
+            }
+            return new RankingResult(business, valued);
         }
 
         private async Task<AlphaVantageOverviewResponse?> GetAnalystOverviewAsync(string ticker, bool fetch)

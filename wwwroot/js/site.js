@@ -34,6 +34,73 @@
     if (scrim) scrim.addEventListener('click', () => setRail(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setRail(false); });
 
+    // ---- Dólar y bitcoin ------------------------------------------------------
+    // window.Mercado.ready resuelve con { mep, dolares, btc, ... } (lo usa Mi portafolio para pasar a dólares)
+    const ars0 = (v) => '$ ' + Number(v).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    let mercadoResolve;
+    window.Mercado = { data: null, ready: new Promise(r => { mercadoResolve = r; }) };
+    const paintMercado = (d, prev) => {
+        const box = document.getElementById('mkt');
+        if (box) {
+            box.hidden = false;
+            box.querySelectorAll('.mkt-row[data-casa]').forEach(row => {
+                const x = (d.dolares || []).find(z => z.casa === row.dataset.casa);
+                const b = row.querySelector('b');
+                if (!x || x.venta == null) { row.hidden = true; return; }
+                row.hidden = false;
+                b.textContent = ars0(x.venta);
+                row.title = `${x.nombre}: compra ${x.compra != null ? ars0(x.compra) : '—'}, venta ${ars0(x.venta)}`;
+                const old = prev && (prev.dolares || []).find(z => z.casa === x.casa);
+                if (old && old.venta !== x.venta && !reduceMotion) {
+                    b.classList.add(x.venta > old.venta ? 'flash-up' : 'flash-down');
+                    setTimeout(() => b.classList.remove('flash-up', 'flash-down'), 900);
+                }
+            });
+            const btc = box.querySelector('.btc');
+            if (d.btc) {
+                btc.hidden = false;
+                btc.querySelector('b').textContent = 'US$ ' + Number(d.btc).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+                const sm = btc.querySelector('small');
+                if (d.btcChange != null) {
+                    sm.textContent = (d.btcChange >= 0 ? '+' : '') + Number(d.btcChange).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' % en 24 h';
+                    sm.className = d.btcChange >= 0 ? 'up' : 'down';
+                } else sm.textContent = '';
+            } else btc.hidden = true;
+            const when = box.querySelector('.mkt-when');
+            if (d.asOf) when.textContent = (d.stale ? 'Sin conexión: datos de las ' : 'Actualizado a las ') +
+                new Date(d.asOf).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+        }
+        const tb = document.getElementById('tbMkt');
+        if (tb) {
+            tb.innerHTML = '';
+            if (d.mep) tb.insertAdjacentHTML('beforeend', `<span>MEP <b>${ars0(d.mep)}</b></span>`);
+            if (d.btc) tb.insertAdjacentHTML('beforeend', `<span>BTC <b>US$ ${Math.round(d.btc / 1000).toLocaleString('es-AR')} mil</b></span>`);
+        }
+    };
+    const loadMercado = async (force) => {
+        let prev = window.Mercado.data;
+        if (!force) {
+            try {
+                const c = JSON.parse(sessionStorage.getItem('mercado') || 'null');
+                if (c && Date.now() - c.t < 5 * 60 * 1000) { window.Mercado.data = c.d; paintMercado(c.d, null); mercadoResolve(c.d); return; }
+            } catch (e) { }
+        }
+        try {
+            const r = await fetch('/api/mercado', { headers: { Accept: 'application/json' } });
+            if (!r.ok) throw new Error(r.status);
+            const d = await r.json();
+            window.Mercado.data = d;
+            try { sessionStorage.setItem('mercado', JSON.stringify({ t: Date.now(), d })); } catch (e) { }
+            paintMercado(d, prev);
+            mercadoResolve(d);
+            window.dispatchEvent(new CustomEvent('mercado', { detail: d }));
+        } catch (e) { mercadoResolve(window.Mercado.data); }
+    };
+    if (document.getElementById('mkt')) {
+        loadMercado(false);
+        setInterval(() => { if (!document.hidden) loadMercado(true); }, 5 * 60 * 1000);
+    }
+
     // ---- Números que cuentan hasta su valor ----------------------------------
     // <span data-count="1234.5" data-decimals="2" data-prefix="$ " data-suffix=" %">texto final</span>
     const fmt = (v, d) => v.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -41,11 +108,13 @@
         const target = parseFloat(el.dataset.count);
         if (!isFinite(target) || reduceMotion) return;
         const finalText = el.textContent;
+        el.dataset.countFinal = finalText;
         const d = parseInt(el.dataset.decimals || '0', 10);
         const pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
         const dur = 900, t0 = performance.now();
         const step = (t) => {
             if (el.dataset.originalValue !== undefined) return; // el usuario ocultó los montos
+            if (el.dataset.arsText !== undefined) return;       // se pasó a dólares mientras contaba
             const p = Math.min(1, (t - t0) / dur);
             const e = 1 - Math.pow(1 - p, 3);
             el.textContent = p < 1 ? pre + fmt(target * e, d) + suf : finalText;

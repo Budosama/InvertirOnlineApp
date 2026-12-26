@@ -1,4 +1,4 @@
-using InvertirOnlineApp.Services;
+﻿using InvertirOnlineApp.Services;
 using InvertirOnlineApp.Services.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,6 +22,11 @@ builder.Services.AddSingleton<ApiQuota>();
 builder.Services.AddHttpClient<IolClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient<MarketDataService>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient<FundamentalAnalysisService>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<MarketQuotesService>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(10);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("CapitalLoop/1.0");
+});
 // SEC EDGAR: estados contables oficiales, sin cupo diario. Pide User-Agent con nombre y email (Sec__UserAgent).
 builder.Services.AddHttpClient<SecEdgarClient>(c => c.Timeout = TimeSpan.FromSeconds(60))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -62,7 +67,7 @@ app.Use(async (context, next) =>
 {
     if (string.IsNullOrEmpty(context.Session.GetString(IolClient.SessionToken)) && !context.Request.Path.StartsWithSegments("/Login"))
     {
-        if (context.Request.Query.ContainsKey("handler"))
+        if (context.Request.Query.ContainsKey("handler") || context.Request.Path.StartsWithSegments("/api"))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
@@ -80,7 +85,7 @@ app.Use(async (context, next) =>
             // Venció y IOL no lo renovó: mejor pedir login que mostrar todo vacío.
             IolClient.Forget(context.Session);
             context.Session.Clear();
-            if (context.Request.Query.ContainsKey("handler")) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            if (context.Request.Query.ContainsKey("handler") || context.Request.Path.StartsWithSegments("/api")) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
             context.Response.Redirect("/Login?expired=1");
             return;
         }
@@ -91,6 +96,21 @@ app.Use(async (context, next) =>
 app.UseAuthorization();
 
 app.MapRazorPages();
+
+// Dólar y bitcoin para la franja del menú (se pide desde el navegador; guardado 5 minutos).
+app.MapGet("/api/mercado", async (MarketQuotesService q) =>
+{
+    var s = await q.GetAsync();
+    return Results.Json(new
+    {
+        dolares = s.Dolares.Select(d => new { d.Casa, d.Nombre, d.Compra, d.Venta, d.Fecha }),
+        mep = s.Mep,
+        btc = s.Btc,
+        btcChange = s.BtcChange24h,
+        asOf = s.AsOfUtc,
+        stale = s.Stale,
+    });
+});
 app.MapFallbackToPage("/Login");
 
 app.Run();

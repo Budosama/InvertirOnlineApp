@@ -1,4 +1,4 @@
-using InvertirOnlineApp.Models;
+﻿using InvertirOnlineApp.Models;
 using InvertirOnlineApp.Services;
 using InvertirOnlineApp.Services.Analysis;
 using InvertirOnlineApp.Services.Data;
@@ -35,7 +35,7 @@ namespace InvertirOnlineApp.Pages
         public int TwelveDataUsed => _quota.UsedToday("twelvedata");
         public int TwelveDataLimit => ApiQuota.TwelveData.PerDay;
 
-        public async Task OnGetAsync(string? symbol = null, string? group = null)
+        public async Task OnGetAsync(string? symbol = null, string? group = null, string? symbols = null, string? title = null)
         {
             ViewData["Title"] = "Análisis técnico";
             if (string.Equals(symbol, "Ninguna", StringComparison.OrdinalIgnoreCase)) symbol = null;
@@ -54,7 +54,15 @@ namespace InvertirOnlineApp.Pages
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(group))
+            if (!string.IsNullOrWhiteSpace(symbols))
+            {
+                // Selección que llega del ranking por sector (máximo 40 para no agotar el cupo de precios)
+                ListSymbols = symbols.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(x => AssetCatalog.Resolve(x).Symbol).Distinct().Take(40).ToList();
+                SelectedGroup = "sel:" + string.Join(",", ListSymbols);
+                ListTitle = string.IsNullOrWhiteSpace(title) ? "Selección" : title.Trim()[..Math.Min(60, title.Trim().Length)];
+            }
+            else if (!string.IsNullOrWhiteSpace(group))
             {
                 SelectedGroup = group;
                 ListTitle = group;

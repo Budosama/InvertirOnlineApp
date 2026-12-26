@@ -29,6 +29,7 @@
         <div class="topbar">
             <button type="button" id="railOpen" aria-label="Abrir menú" aria-controls="rail" aria-expanded="false"><i class="fas fa-bars"></i></button>
             <a class="rail-brand" href="/Home">CapitalLoop</a>
+            <span class="tb-mkt" id="tbMkt" aria-live="polite"></span>
         </div>
 
         <aside class="rail" id="rail" aria-label="Navegación principal">
@@ -44,6 +45,7 @@
                 <a class="rail-link" href="/MiPortafolio" aria-current="@Cur("/MiPortafolio")"><i class="fas fa-wallet"></i>Mi portafolio</a>
 
                 <div class="rail-group">Análisis</div>
+                <a class="rail-link" href="/Ranking" aria-current="@Cur("/Ranking")"><i class="fas fa-ranking-star"></i>Ranking por sector</a>
                 <a class="rail-link" href="/TecnicalAnalysis" aria-current="@Cur("/TecnicalAnalysis")"><i class="fas fa-chart-line"></i>Técnico</a>
                 <a class="rail-link" href="/FundamentalAnalysis" aria-current="@Cur("/FundamentalAnalysis")"><i class="fas fa-building-columns"></i>Fundamental</a>
 
@@ -52,6 +54,14 @@
                 <a class="rail-link" href="/PlazoFijoCompuesto" aria-current="@Cur("/PlazoFijoCompuesto")"><i class="fas fa-calculator"></i>Plazo fijo compuesto</a>
                 <a class="rail-link" href="/VariablesEconomicas" aria-current="@Cur("/VariablesEconomicas")"><i class="fas fa-landmark"></i>Variables del BCRA</a>
             </nav>
+            <section class="rail-mkt" id="mkt" aria-label="Dólar y bitcoin" hidden>
+                <div class="mkt-row" data-casa="bolsa"><span>Dólar MEP</span><b>—</b></div>
+                <div class="mkt-row" data-casa="contadoconliqui"><span>Dólar CCL</span><b>—</b></div>
+                <div class="mkt-row" data-casa="blue"><span>Dólar blue</span><b>—</b></div>
+                <div class="mkt-row" data-casa="oficial"><span>Dólar oficial</span><b>—</b></div>
+                <div class="mkt-row btc"><span>Bitcoin</span><b>—</b><small></small></div>
+                <p class="mkt-when"></p>
+            </section>
             <div class="rail-foot">
                 <label class="rail-link theme-switch">
                     <span class="lbl"><i class="fas fa-moon" id="modeIcon"></i>Tema oscuro</span>
