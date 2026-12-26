@@ -83,6 +83,9 @@ namespace InvertirOnlineApp.Services.Analysis
                 r.Error = "La SEC no tiene estados contables recientes para esta empresa.";
                 return r;
             }
+            r.NetIncomeTtm = t.NetIncome;
+            if (asset.Symbol == "BRKB")
+                notes.Add("En Berkshire la ganancia contable incluye la suba o baja de su cartera de acciones: el P/E puede engañar; mirá más el precio sobre valor libro.");
             r.PeriodLabel = sec.Ttm != null ? $"12 meses al {t.End:dd/MM/yyyy}" : $"año fiscal {t.End:yyyy}";
 
             // ---------- Calidad ----------
@@ -148,7 +151,12 @@ namespace InvertirOnlineApp.Services.Analysis
             // ---------- Mercado y valuación ----------
             // Valor de mercado = precio de la unidad que cotiza × cantidad de unidades. Para ADRs y clases de
             // acciones hace falta saber cuántas acciones representa cada unidad; si no se sabe, no se valúa.
-            decimal? shares = b?.SharesOutstanding ?? t.DilutedShares;
+            // Acciones: las informadas en la carátula del último informe, salvo que difieran mucho de las
+            // diluidas promedio (pasa con varias clases de acciones, como Visa): ahí se usan las diluidas,
+            // que son las mismas con las que la empresa calcula su ganancia por acción.
+            decimal? sharesOut = b?.SharesOutstanding, sharesDil = t.DilutedShares;
+            bool sharesAgree = sharesOut > 0 && sharesDil > 0 && Math.Abs(sharesOut.Value / sharesDil.Value - 1) <= 0.15m;
+            decimal? shares = sharesOut > 0 && sharesDil > 0 && !sharesAgree ? sharesDil : sharesOut ?? sharesDil;
             decimal? units = shares.HasValue && asset.SharesPerUnit.HasValue ? shares / asset.SharesPerUnit.Value : null;
             if (market != null)
             {
@@ -157,12 +165,18 @@ namespace InvertirOnlineApp.Services.Analysis
             }
             // Empresas extranjeras (20-F) suelen cotizar como ADR: sin la relación ADR/acción verificada no se valúa.
             bool reliable = r.MarketCap > 0 && sec.Currency == "USD" && (!sec.ForeignFiler || asset.RatioVerified);
-            if (reliable && t.NetIncome > 0 && t.EpsDiluted > 0)
+            if (reliable)
             {
-                // Control cruzado: P/E por valor de mercado y por ganancia por acción tienen que coincidir.
-                var pe1 = r.MarketCap!.Value / t.NetIncome.Value;
-                var pe2 = market!.Price / (t.EpsDiluted.Value * asset.SharesPerUnit!.Value);
-                if (pe1 < 1.5m || pe1 > 1000 || Math.Abs(pe1 / pe2 - 1) > 0.35m) reliable = false;
+                if (t.NetIncome > 0 && t.EpsDiluted > 0)
+                {
+                    // Control cruzado: P/E por valor de mercado y por ganancia por acción tienen que coincidir.
+                    var pe1 = r.MarketCap!.Value / t.NetIncome.Value;
+                    var pe2 = market!.Price / (t.EpsDiluted.Value * asset.SharesPerUnit!.Value);
+                    if (pe1 < 1.5m || pe1 > 1000 || Math.Abs(pe1 / pe2 - 1) > 0.35m) reliable = false;
+                }
+                // Sin ganancia por acción informada no hay con qué controlar: solo se confía si las dos
+                // cantidades de acciones (carátula y diluidas) coinciden.
+                else if (!sharesAgree) reliable = false;
             }
             if (market == null) notes.Add("Sin precio actual (Twelve Data): no se calcula la valuación.");
             else if (sec.Currency != "USD") notes.Add($"Reporta en {sec.Currency}: los múltiplos de valuación no se calculan para no mezclar monedas.");
@@ -229,8 +243,17 @@ namespace InvertirOnlineApp.Services.Analysis
                 }
             }
 
-            // 2) Flujo de fondos descontado simple (solo con FCF positivo y no financieras)
-            if (!prof.Financial && fcfTtm > 0 && shares > 0)
+            // 2) Flujo de fondos descontado simple (solo con FCF positivo y no financieras).
+            // Si el flujo libre supera por mucho a la ganancia (fintech que capta depósitos o da créditos,
+            // como MercadoLibre o Nu), ese flujo no es caja disponible para el accionista: se omite.
+            bool fcfInflated = fcfTtm > 0 && r.NetIncomeTtm > 0 && fcfTtm > 2.5m * r.NetIncomeTtm;
+            if (fcfInflated)
+            {
+                r.FcfYield = null; // tampoco se usa para puntuar la valuación
+            }
+            if (fcfInflated)
+                r.FairValueNotes.Add("Se omitió el flujo de fondos descontado: el flujo libre es más de 2,5 veces la ganancia neta (suele pasar en empresas con negocio financiero) y exageraría el valor.");
+            if (!prof.Financial && fcfTtm > 0 && shares > 0 && !fcfInflated)
             {
                 var g1 = Math.Clamp((growth ?? prof.Growth) / 100, 0, 0.15m);
                 var rate = prof.Discount;
@@ -266,6 +289,22 @@ namespace InvertirOnlineApp.Services.Analysis
                 var vals = r.FairValueMethods.Select(m => m.Value).OrderBy(v => v).ToList();
                 r.FairValue = vals.Count % 2 == 1 ? vals[vals.Count / 2] : (vals[vals.Count / 2 - 1] + vals[vals.Count / 2]) / 2;
                 r.Upside = (r.FairValue / price - 1) * 100;
+                // Si los métodos dan valores muy distintos, el promedio no significa mucho.
+                r.FairValueUncertain = vals.Count >= 2 && vals[0] > 0 && vals[^1] / vals[0] > 1.8m;
+                if (r.FairValueUncertain)
+                {
+                    r.ValuationLabel = "Incierta";
+                    r.FairValueNotes.Add($"Los métodos no coinciden (de {vals[0]:0} a {vals[^1]:0}): tomá el valor razonable con mucha cautela.");
+                    return;
+                }
+                // Con un solo método no hay con qué contrastar: una diferencia enorme es más probable que sea un supuesto que no aplica.
+                if (vals.Count == 1 && Math.Abs(r.Upside!.Value) > 50)
+                {
+                    r.FairValueUncertain = true;
+                    r.ValuationLabel = "Incierta";
+                    r.FairValueNotes.Add($"Solo se pudo usar un método ({r.FairValueMethods[0].Name.ToLowerInvariant()}) y da una diferencia de {r.Upside:0}% con el precio: no alcanza para confiar.");
+                    return;
+                }
                 r.ValuationLabel = r.Upside switch
                 {
                     >= 25 => "Barata",
@@ -371,7 +410,7 @@ namespace InvertirOnlineApp.Services.Analysis
                 v += r.FcfYield >= 6 ? 10 : r.FcfYield >= 4 ? 5 : r.FcfYield < 1.5m ? -5 : 0;
                 if (r.FcfYield >= 6) pos.Add($"Rinde {r.FcfYield:0.#}% en flujo de fondos libre sobre su valor de mercado.");
             }
-            if (r.Upside.HasValue) v += r.Upside >= 20 ? 10 : r.Upside <= -20 ? -10 : 0;
+            if (r.Upside.HasValue && !r.FairValueUncertain) v += r.Upside >= 20 ? 10 : r.Upside <= -20 ? -10 : 0;
             var valuation = r.ValuationReliable || r.Upside.HasValue
                 ? new Pillar { Name = "Valuación", Score = Clamp(v), Weight = 0.25m, Summary = r.ValuationReliable ? "" : "solo consenso de analistas" }
                 : new Pillar { Name = "Valuación", Score = null, Weight = 0.25m, Summary = "sin precio vinculable: se excluye" };

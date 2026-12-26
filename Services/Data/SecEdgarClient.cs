@@ -56,9 +56,19 @@ namespace InvertirOnlineApp.Services.Data
                         : $"La SEC respondió {(int)resp.StatusCode}.";
                     return null;
                 }
-                await using var stream = await resp.Content.ReadAsStreamAsync();
-                using var doc = await JsonDocument.ParseAsync(stream);
-                var data = XbrlExtractor.Extract(doc.RootElement, ticker);
+                SecFundamentals data;
+                try
+                {
+                    await using var stream = await resp.Content.ReadAsStreamAsync();
+                    using var doc = await JsonDocument.ParseAsync(stream);
+                    data = XbrlExtractor.Extract(doc.RootElement, ticker);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "No se pudieron procesar los datos de la SEC para {Ticker}", ticker);
+                    error = $"No se pudieron procesar los datos de la SEC para {ticker} ({ex.GetType().Name}). Se reintenta en la próxima consulta.";
+                    return null;
+                }
                 if (data.Annual.Count == 0 && data.Ttm == null) { error = $"La SEC no tiene estados contables utilizables para {ticker}."; return null; }
                 return data;
             });

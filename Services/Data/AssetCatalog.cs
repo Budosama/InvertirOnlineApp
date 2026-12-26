@@ -73,7 +73,7 @@ namespace InvertirOnlineApp.Services.Data
             S("SLB", "SLB (Schlumberger)", "Energía"), R("VIST", "Vista Energy", "Energía", "VIST", 1),
             S("TSLA", "Tesla", "Automotriz"), S("RIVN", "Rivian", "Automotriz"),
             // Argentinas con ADR en EE.UU. (se analizan en dólares, sin ruido del CCL)
-            S("YPFD", "YPF", "Argentina (ADR)", "YPF"), R("PAMP", "Pampa Energía", "Argentina (ADR)", "PAM", 25),
+            R("YPFD", "YPF", "Argentina (ADR)", "YPF", 1), R("PAMP", "Pampa Energía", "Argentina (ADR)", "PAM", 25),
             S("GGAL", "Grupo Galicia", "Argentina (ADR)"), S("BMA", "Banco Macro", "Argentina (ADR)"),
             S("SUPV", "Supervielle", "Argentina (ADR)"), S("BBAR", "BBVA Argentina", "Argentina (ADR)"),
             S("EDN", "Edenor", "Argentina (ADR)"), S("CEPU", "Central Puerto", "Argentina (ADR)"),

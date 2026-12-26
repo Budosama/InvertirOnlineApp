@@ -65,13 +65,20 @@ namespace InvertirOnlineApp.Services.Analysis
             };
             if (!root.TryGetProperty("facts", out var facts)) return r;
 
-            // Taxonomía principal y moneda de reporte (la de la ganancia neta)
-            var tax = facts.TryGetProperty("us-gaap", out var gaap) ? gaap : default;
-            r.Taxonomy = "us-gaap";
-            if (tax.ValueKind != JsonValueKind.Object && facts.TryGetProperty("ifrs-full", out var ifrs)) { tax = ifrs; r.Taxonomy = "ifrs-full"; }
+            // Taxonomía principal: la que tenga la ganancia neta o las ventas más recientes. Algunas empresas
+            // extranjeras tienen restos viejos de US GAAP y datos actuales en IFRS (o al revés).
+            JsonElement tax = default;
+            DateTime bestTax = DateTime.MinValue;
+            foreach (var name in new[] { "us-gaap", "ifrs-full" })
+            {
+                if (!facts.TryGetProperty(name, out var candidate) || candidate.ValueKind != JsonValueKind.Object) continue;
+                var (_, latest) = DetectCurrency(candidate);
+                if (latest > bestTax) { tax = candidate; bestTax = latest; r.Taxonomy = name; }
+            }
             if (tax.ValueKind != JsonValueKind.Object) return r;
 
-            r.Currency = DetectCurrency(tax);
+            // Moneda: la de los datos más recientes (YPF reportaba en pesos hasta 2021 y en dólares desde 2022).
+            r.Currency = DetectCurrency(tax).currency;
             var money = r.Currency;
             var perShare = money + "/shares";
 
@@ -132,13 +139,22 @@ namespace InvertirOnlineApp.Services.Analysis
 
         // ---------------------------------------------------------------- helpers
 
-        private static string DetectCurrency(JsonElement tax)
+        /// <summary>Moneda con el dato de ganancia neta o ventas más reciente, y la fecha de ese dato.</summary>
+        private static (string currency, DateTime latest) DetectCurrency(JsonElement tax)
         {
+            string best = "USD";
+            DateTime bestEnd = DateTime.MinValue;
             foreach (var concept in NetIncome.Concat(Revenue))
-                if (tax.TryGetProperty(concept, out var cpt) && cpt.TryGetProperty("units", out var units))
-                    foreach (var u in units.EnumerateObject())
-                        if (!u.Name.Contains('/') && u.Name != "shares") return u.Name;
-            return "USD";
+            {
+                if (!tax.TryGetProperty(concept, out var cpt) || !cpt.TryGetProperty("units", out var units)) continue;
+                foreach (var u in units.EnumerateObject())
+                {
+                    if (u.Name.Contains('/') || u.Name is "shares" or "pure" || u.Value.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var e in u.Value.EnumerateArray())
+                        if (TryDate(e, "end", out var end) && end > bestEnd) { bestEnd = end; best = u.Name; }
+                }
+            }
+            return (best, bestEnd);
         }
 
         /// <summary>De la lista de conceptos, el que tenga el dato más reciente (ya sin duplicados).</summary>
@@ -148,11 +164,12 @@ namespace InvertirOnlineApp.Services.Analysis
             DateTime bestEnd = DateTime.MinValue;
             foreach (var concept in concepts)
             {
-                if (!tax.TryGetProperty(concept, out var cpt) || !cpt.TryGetProperty("units", out var units)) continue;
-                if (!units.TryGetProperty(unit, out var arr) || arr.ValueKind != JsonValueKind.Array) continue;
+                if (!tax.TryGetProperty(concept, out var cpt) || cpt.ValueKind != JsonValueKind.Object || !cpt.TryGetProperty("units", out var units)) continue;
+                if (units.ValueKind != JsonValueKind.Object || !units.TryGetProperty(unit, out var arr) || arr.ValueKind != JsonValueKind.Array) continue;
                 var list = new List<Fact>();
                 foreach (var e in arr.EnumerateArray())
                 {
+                    if (e.ValueKind != JsonValueKind.Object) continue;
                     if (!TryDate(e, "end", out var end) || !e.TryGetProperty("val", out var v) || !v.TryGetDecimal(out var val)) continue;
                     DateTime? start = TryDate(e, "start", out var s) ? s : null;
                     TryDate(e, "filed", out var filed);

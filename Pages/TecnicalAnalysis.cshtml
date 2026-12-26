@@ -20,6 +20,10 @@
             <h1>Análisis técnico</h1>
             <div class="sub">Tendencia, momentum, fuerza relativa, volumen y riesgo · velas diarias</div>
         </div>
+        @if (Model.SelectedSymbol != null)
+        {
+            <a id="backToList" class="an-btn ghost" href="/TecnicalAnalysis">← Volver al listado</a>
+        }
         <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
             <input name="symbol" placeholder="Símbolo: AAPL, MELI…" value="@Model.SelectedSymbol" autocomplete="off" />
             <button type="submit">Analizar</button>
@@ -226,6 +230,7 @@ else
 
 @section Scripts {
     <script src="~/js/analysis.js" asp-append-version="true"></script>
+    <script>An.backLink(document.getElementById('backToList'), "TecnicalAnalysis");</script>
 @if (r?.Chart != null)
 {
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -301,7 +306,9 @@ else
                 if (tr && tr.dataset.symbol) location.href = '/TecnicalAnalysis?symbol=' + encodeURIComponent(tr.dataset.symbol);
             });
             const { num, pct, tone, signTone, esc, minibar } = An;
+            An.rememberList("TecnicalAnalysis");
             An.loadRows({
+                cacheKey: "TecnicalAnalysis:" + @Html.Raw(JsonSerializer.Serialize(Model.SelectedGroup ?? "portafolio")),
                 symbols: @Html.Raw(JsonSerializer.Serialize(Model.ListSymbols)),
                 url: '/TecnicalAnalysis?handler=Row&symbol=',
                 tbody: tbl.tBodies[0],

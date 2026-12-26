@@ -18,8 +18,8 @@ namespace InvertirOnlineApp.Services.Analysis
             int? ts = hasT ? t!.Score : null;
             bool up = hasT && t!.Sma200.HasValue && t.Price > t.Sma200;
             bool stretched = hasT && t!.Overextended;
-            bool cheap = hasF && f!.Upside >= 10;
-            bool expensive = hasF && f!.Upside <= -20;
+            bool cheap = hasF && !f!.FairValueUncertain && f.Upside >= 10;
+            bool expensive = hasF && !f!.FairValueUncertain && f.Upside <= -20;
 
             if (!hasT && !hasF)
             {
@@ -76,7 +76,9 @@ namespace InvertirOnlineApp.Services.Analysis
             if (hasF)
             {
                 d.Reasons.Add($"Fundamental {fs}/100 ({f!.Verdict}).");
-                if (f.Upside.HasValue)
+                if (f.FairValueUncertain)
+                    d.Reasons.Add("Valor razonable incierto: los métodos de valuación no coinciden.");
+                else if (f.Upside.HasValue)
                     d.Reasons.Add($"Valor razonable estimado {f.FairValue:0.##} {f.Currency} ({(f.Upside >= 0 ? "+" : "")}{f.Upside:0}% vs. precio): {f.ValuationLabel.ToLowerInvariant()}.");
             }
             if (hasT)

@@ -25,6 +25,10 @@
             <h1>Análisis fundamental</h1>
             <div class="sub">Calidad del negocio, valuación, crecimiento, deuda y retorno al accionista · balances oficiales de la SEC, sin límite de consultas</div>
         </div>
+        @if (Model.SelectedSymbol != null)
+        {
+            <a id="backToList" class="an-btn ghost" href="/FundamentalAnalysis">← Volver al listado</a>
+        }
         <form class="an-tools" method="get" onsubmit="this.symbol.value=this.symbol.value.trim().toUpperCase()">
             <input name="symbol" placeholder="Símbolo: MSFT, KO…" value="@Model.SelectedSymbol" autocomplete="off" />
             <button type="submit">Analizar</button>
@@ -69,7 +73,14 @@
                         @if (!string.IsNullOrEmpty(r.ValuationLabel))
                         {
                             <div class="an-muted an-small mt-2">Precio</div>
-                            <div class="fw-bold @(r.Upside >= 8 ? "t-good" : r.Upside <= -8 ? "t-bad" : "")">@r.ValuationLabel (@P(r.Upside, "0", true))</div>
+                            @if (r.FairValueUncertain)
+                            {
+                                <div class="fw-bold t-warn">Incierta</div>
+                            }
+                            else
+                            {
+                                <div class="fw-bold @(r.Upside >= 8 ? "t-good" : r.Upside <= -8 ? "t-bad" : "")">@r.ValuationLabel (@P(r.Upside, "0", true))</div>
+                            }
                         }
                     </div>
                     <div class="an-score" style="--v:@r.Score; --c:var(--@t)"><span class="t-@t">@r.Score</span><small>de 100</small></div>
@@ -137,11 +148,13 @@
                             <tr><td>@m.Name<div class="an-small an-muted">@m.Note</div></td><td>@N(m.Value)</td></tr>
                         }
                     </table>
-                    <div class="an-small an-muted mt-2">Son estimaciones con supuestos simples: sirven para saber si el precio es razonable, no como precio exacto. Si los métodos están muy separados, hay mucha incertidumbre.</div>
+                    @foreach (var n in r.FairValueNotes) { <div class="an-note mt-3 mb-0">@n</div> }
+                    <div class="an-small an-muted mt-2">Son estimaciones con supuestos simples: sirven para saber si el precio es razonable, no como precio exacto. Se calculan con la ganancia y el flujo de los últimos 12 meses: si el mercado espera que caigan (por ejemplo, en una empresa cíclica en su mejor momento), una acción puede verse barata y no serlo.</div>
                 }
                 else
                 {
                     <div class="an-muted">No alcanzan los datos para estimarlo (hace falta ganancia positiva, flujo de fondos libre o consenso de analistas).</div>
+                    @foreach (var n in r.FairValueNotes) { <div class="an-note mt-3 mb-0">@n</div> }
                 }
             </div>
         </div>
@@ -290,6 +303,7 @@ else
 
 @section Scripts {
     <script src="~/js/analysis.js" asp-append-version="true"></script>
+    <script>An.backLink(document.getElementById('backToList'), "FundamentalAnalysis");</script>
 @if (r != null && r.History.Count >= 2)
 {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -335,7 +349,9 @@ else
             });
             const { num, pct, signTone, esc, minibar } = An;
             const pill = (r, name) => { const p = (r.pillars || []).find(x => x.name === name); return p ? p.score : null; };
+            An.rememberList("FundamentalAnalysis");
             An.loadRows({
+                cacheKey: "FundamentalAnalysis:" + @Html.Raw(JsonSerializer.Serialize(Model.SelectedGroup ?? "portafolio")),
                 symbols: @Html.Raw(JsonSerializer.Serialize(Model.ListSymbols)),
                 url: '/FundamentalAnalysis?handler=Row&symbol=',
                 tbody: tbl.tBodies[0],
@@ -351,7 +367,9 @@ else
                         <td data-v="${r.score}">${minibar(r.score)}<div class="nm">confianza ${r.confidence}%</div></td>
                         ${cell(pill(r, 'Calidad'))}${cell(pill(r, 'Valuación'))}${cell(pill(r, 'Crecimiento'))}${cell(pill(r, 'Salud financiera'))}
                         <td class="num" data-v="${r.trailingPE ?? ''}">${num(r.trailingPE, 1)}<div class="nm">sector ~${num(r.sectorPE, 0)}</div></td>
-                        <td class="num t-${signTone(r.upside)}" data-v="${r.upside ?? ''}">${pct(r.upside, 0)}<div class="nm">${esc(r.valuationLabel)}</div></td>
+                        ${r.fairValueUncertain
+                            ? `<td class="num t-warn" data-v="">incierto<div class="nm">métodos no coinciden</div></td>`
+                            : `<td class="num t-${signTone(r.upside)}" data-v="${r.upside ?? ''}">${pct(r.upside, 0)}<div class="nm">${esc(r.valuationLabel)}</div></td>`}
                         <td data-v="${r.score}"><span class="an-badge ${r.verdictTone}">${esc(r.verdict)}</span></td>
                         ${plCell}`;
                 },

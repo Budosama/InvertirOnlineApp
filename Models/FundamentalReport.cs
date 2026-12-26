@@ -92,6 +92,9 @@ namespace InvertirOnlineApp.Models
         public List<FairValueMethod> FairValueMethods { get; set; } = new();
         public decimal? FairValue { get; set; }
         public decimal? Upside { get; set; }
+        public bool FairValueUncertain { get; set; }
+        public List<string> FairValueNotes { get; set; } = new();
+        public decimal? NetIncomeTtm { get; set; }
         public string ValuationLabel { get; set; } = "";
 
         // Conclusión

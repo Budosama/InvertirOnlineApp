@@ -22,7 +22,45 @@ window.An = (function () {
      * Pide las filas de a una (el servidor respeta el límite por minuto de la API)
      * y las va agregando a la tabla, mostrando el progreso.
      */
-    async function loadRows({ symbols, url, tbody, progress, render, onEach }) {
+    // ---- Memoria de la última consulta (sessionStorage: vive mientras la pestaña esté abierta) ----
+    const store = {
+        get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } },
+        set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* sin espacio o bloqueado: se ignora */ } },
+    };
+    const MAX_AGE_MS = 6 * 60 * 60 * 1000;
+    const hhmm = (ts) => new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+    /** Recuerda la URL del listado actual para el botón "Volver al listado" de la ficha. */
+    function rememberList(page) {
+        const u = new URL(location.href);
+        u.searchParams.delete('refresh');
+        store.set('an:list:' + page, u.pathname + u.search);
+    }
+
+    /** Apunta el botón "Volver al listado" al último listado visto (o al portafolio). */
+    function backLink(el, page) {
+        const saved = store.get('an:list:' + page);
+        if (el && saved) el.href = saved;
+    }
+
+    async function loadRows({ symbols, url, tbody, progress, render, onEach, cacheKey }) {
+        const key = cacheKey ? 'an:rows:' + cacheKey : null;
+        const refresh = new URL(location.href).searchParams.has('refresh');
+        const saved = key && !refresh ? store.get(key) : null;
+        const refreshUrl = (() => { const u = new URL(location.href); u.searchParams.set('refresh', '1'); return u.pathname + u.search; })();
+
+        // Si ya se consultó hace poco, se muestra lo guardado sin volver a pedir nada.
+        if (saved && Date.now() - saved.ts < MAX_AGE_MS && symbols.every(s => saved.rows[s])) {
+            symbols.forEach(s => {
+                const tr = document.createElement('tr');
+                tr.dataset.symbol = s;
+                tr.innerHTML = saved.rows[s];
+                tbody.appendChild(tr);
+            });
+            progress.innerHTML = `Mostrando la última consulta, de las ${hhmm(saved.ts)}. <a href="${refreshUrl}">Actualizar</a>`;
+            return;
+        }
+        const cache = { ts: Date.now(), rows: {} };
         const rows = {};
         symbols.forEach(s => {
             const tr = document.createElement('tr');
@@ -47,6 +85,7 @@ window.An = (function () {
                 tr.innerHTML = render(data, s);
                 rows[s].replaceWith(tr);
                 rows[s] = tr;
+                if (key) { cache.rows[s] = tr.innerHTML; store.set(key, cache); }
                 if (onEach) onEach(data, s);
             } catch (e) {
                 rows[s].querySelector('td:last-child').textContent = 'error al consultar';
@@ -81,5 +120,5 @@ window.An = (function () {
         });
     }
 
-    return { num, pct, tone, signTone, esc, minibar, loadRows, sortable };
+    return { num, pct, tone, signTone, esc, minibar, loadRows, sortable, rememberList, backLink };
 })();
