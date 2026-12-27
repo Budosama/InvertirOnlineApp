@@ -238,7 +238,8 @@ namespace InvertirOnlineApp.Pages
                 try
                 {
                     Diagnostico = InvertirOnlineApp.Services.Analysis.PortfolioAdvisor.Analyze(
-                        PortafolioItems, dias => Tna.HasValue ? CalcularPorcentajePlazoFijoCompuesto(dias) : 0, Mep);
+                        PortafolioItems, dias => Tna.HasValue ? CalcularPorcentajePlazoFijoCompuesto(dias) : 0, Mep,
+                        InvertirOnlineApp.Services.InvestorProfile.Read(Request));
                 }
                 catch (Exception ex) { Console.WriteLine($"Diagnóstico del portafolio: {ex}"); }
             }

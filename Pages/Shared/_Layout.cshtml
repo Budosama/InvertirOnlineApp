@@ -1,4 +1,4 @@
-@{
+﻿@{
     var current = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
     string Cur(string p) => string.Equals(current, p, StringComparison.OrdinalIgnoreCase) ? "page" : "false";
 }
@@ -48,14 +48,17 @@
                 <a class="rail-link" href="/Home" aria-current="@Cur("/Home")"><i class="fas fa-house"></i>Inicio</a>
                 <a class="rail-link" href="/MiPortafolio" aria-current="@Cur("/MiPortafolio")"><i class="fas fa-wallet"></i>Mi portafolio</a>
                 <a class="rail-link" href="/Noticias" aria-current="@Cur("/Noticias")"><i class="fas fa-newspaper"></i>Noticias</a>
+                <a class="rail-link" href="/Perfil" aria-current="@Cur("/Perfil")"><i class="fas fa-user-check"></i>Mi perfil</a>
 
                 <div class="rail-group">Análisis</div>
                 <a class="rail-link" href="/Ranking" aria-current="@Cur("/Ranking")"><i class="fas fa-ranking-star"></i>Ranking por sector</a>
                 <a class="rail-link" href="/TecnicalAnalysis" aria-current="@Cur("/TecnicalAnalysis")"><i class="fas fa-chart-line"></i>Técnico</a>
                 <a class="rail-link" href="/FundamentalAnalysis" aria-current="@Cur("/FundamentalAnalysis")"><i class="fas fa-building-columns"></i>Fundamental</a>
+                <a class="rail-link" href="/Cripto" aria-current="@Cur("/Cripto")"><i class="fab fa-bitcoin"></i>Cripto</a>
 
                 <div class="rail-group">Tasas y macro</div>
                 <a class="rail-link" href="/Letras" aria-current="@Cur("/Letras")"><i class="fas fa-file-invoice-dollar"></i>LECAPs y BONCAPs</a>
+                <a class="rail-link" href="/Fondos" aria-current="@Cur("/Fondos")"><i class="fas fa-piggy-bank"></i>Fondos y cauciones</a>
                 <a class="rail-link" href="/TasasPlazosFijos" aria-current="@Cur("/TasasPlazosFijos")"><i class="fas fa-percent"></i>Tasas de bancos</a>
                 <a class="rail-link" href="/PlazoFijoCompuesto" aria-current="@Cur("/PlazoFijoCompuesto")"><i class="fas fa-calculator"></i>Plazo fijo compuesto</a>
                 <a class="rail-link" href="/VariablesEconomicas" aria-current="@Cur("/VariablesEconomicas")"><i class="fas fa-landmark"></i>Variables del BCRA</a>

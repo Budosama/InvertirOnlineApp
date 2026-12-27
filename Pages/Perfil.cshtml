@@ -1,0 +1,122 @@
+@page
+@model InvertirOnlineApp.Pages.PerfilModel
+@using InvertirOnlineApp.Services
+@{
+    ViewData["Title"] = "Mi perfil de inversor";
+    var p = Model.Perfil;
+    var listo = Request.Query.ContainsKey("listo");
+}
+<link rel="stylesheet" href="~/css/perfil.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Mi perfil de inversor</h1>
+        <p>Ocho preguntas sobre tu horizonte, tus objetivos y cómo reaccionás a las bajas. Con el resultado, el diagnóstico de tu portafolio y las sugerencias se ajustan a vos.</p>
+    </div>
+</header>
+
+@if (Model.MostrarTest)
+{
+    @if (Model.Error != null)
+    {
+        <div class="notice" role="alert"><i class="fas fa-triangle-exclamation"></i><div><strong>Faltan respuestas</strong><p>@Model.Error</p></div></div>
+    }
+    <form method="post" class="pq-form" id="pqForm" novalidate>
+        @for (int i = 0; i < InvestorProfile.Test.Length; i++)
+        {
+            var q = InvestorProfile.Test[i];
+            var sel = i < Model.Respuestas.Length ? Model.Respuestas[i] : -1;
+            <fieldset class="pq">
+                <legend><span class="pq-n">@(i + 1)</span>@q.Texto</legend>
+                <div class="pq-opts">
+                    @for (int j = 0; j < q.Opciones.Length; j++)
+                    {
+                        <label class="pq-opt">
+                            <input type="radio" name="r@(i)" value="@j" checked="@(sel == j)" required />
+                            <span>@q.Opciones[j].Texto</span>
+                        </label>
+                    }
+                </div>
+            </fieldset>
+        }
+        <div class="pq-submit">
+            <span id="pqCount" aria-live="polite"></span>
+            @if (p != null) { <a class="btn btn-ghost" href="/Perfil">Cancelar</a> }
+            <button type="submit" class="btn btn-primary" id="pqBtn">Ver mi perfil</button>
+        </div>
+    </form>
+}
+else if (p != null)
+{
+    var t = p.Objetivos;
+    @if (listo)
+    {
+        <div class="notice info" role="status"><i class="fas fa-check"></i><div><strong>Perfil guardado</strong><p>El diagnóstico de <a href="/MiPortafolio#diagnostico">Mi portafolio</a> ya usa este perfil.</p></div></div>
+    }
+    <section class="pf-res">
+        <div class="pf-res-main">
+            <span class="k">Tu perfil</span>
+            <p class="pf-res-name @t.Perfil.ToLowerInvariant()">@t.Perfil</p>
+            <p class="pf-res-line">Querés @p.ObjetivoTexto, con un horizonte de @p.HorizonteTexto.</p>
+            @if (p.Efectivo != p.Tolerancia)
+            {
+                <p class="pf-res-note">Por tus respuestas tolerás un riesgo <b>@p.Tolerancia.ToLowerInvariant()</b>, pero como vas a necesitar la plata en menos de un año, te recomendamos una cartera <b>@t.Perfil.ToLowerInvariant()</b>.</p>
+            }
+            <p class="pf-res-score">Puntaje del test: @p.Puntaje de @InvestorProfile.MaxPuntaje. Hecho el @p.Fecha.ToString("dd/MM/yyyy").</p>
+        </div>
+        <div class="pf-res-model">
+            <h2>Cartera recomendada</h2>
+            <div class="pm-bar" role="img" aria-label="Renta variable @t.RvObjetivo %, renta fija @(100 - t.RvObjetivo - (t.CriptoMax > 0 ? Math.Min(t.CriptoMax, 5) : 0)) %">
+                @{ var cr = Math.Min(t.CriptoMax, 5); var rf = 100 - t.RvObjetivo - cr; }
+                <i class="rv" style="--w:@(t.RvObjetivo)%"></i><i class="rf" style="--w:@(rf)%"></i>@if (cr > 0) { <i class="cr" style="--w:@(cr)%"></i> }
+            </div>
+            <ul class="pm-legend">
+                <li><i class="rv"></i><span><b>Renta variable @t.RvMin–@t.RvMax %</b> CEDEARs, ETFs y acciones</span></li>
+                <li><i class="rf"></i><span><b>Renta fija @(100 - t.RvMax)–@(100 - t.RvMin) %</b> LECAPs, bonos, FCI y cauciones</span></li>
+                <li><i class="cr"></i><span><b>Cripto hasta @t.CriptoMax %</b> @(t.CriptoMax <= 2 ? "solo si te interesa, y muy poco" : "como apuesta chica")</span></li>
+            </ul>
+            <p class="pm-desc">@t.Descripcion</p>
+        </div>
+    </section>
+
+    <section class="panel pf-rules">
+        <h2>Qué cambia en la app con tu perfil</h2>
+        <ul>
+            <li>El diagnóstico compara tu cartera con la cartera recomendada y te dice cuánto mover para acercarte.</li>
+            <li>Una sola acción o CEDEAR no debería pasar el <b>@t.MaxPosicion %</b> de la cartera.</li>
+            <li>La parte en cripto se marca si supera el <b>@t.CriptoMax %</b>.</li>
+            <li>Las sugerencias para el próximo aporte priorizan @(t.RvObjetivo >= 50 ? "sectores que te faltan en renta variable, sin descuidar la renta fija" : "renta fija y liquidez antes que más acciones").</li>
+        </ul>
+        <div class="pf-actions">
+            <a class="btn btn-primary" href="/MiPortafolio#diagnostico">Ver mi cartera frente a este perfil</a>
+            <a class="btn btn-ghost" href="/Perfil?editar=true">Rehacer el test</a>
+            <form method="post" asp-page-handler="Borrar" class="d-inline"><button type="submit" class="btn btn-ghost">Borrar mi perfil</button></form>
+        </div>
+    </section>
+}
+
+<p class="page-foot">
+    Es una orientación general basada en tus respuestas: no reemplaza el test de perfil que te pide IOL ni el consejo de un asesor.
+    El perfil se guarda solo en este navegador.
+</p>
+
+@section Scripts {
+    <script>
+        (function () {
+            const f = document.getElementById('pqForm'); if (!f) return;
+            const total = f.querySelectorAll('fieldset').length, count = document.getElementById('pqCount'), btn = document.getElementById('pqBtn');
+            const upd = () => {
+                const n = new Set([...f.querySelectorAll('input[type=radio]:checked')].map(r => r.name)).size;
+                count.textContent = n < total ? `Respondiste ${n} de ${total}` : 'Listo: ya podés ver tu perfil';
+                btn.disabled = n < total;
+            };
+            f.addEventListener('change', (e) => {
+                upd();
+                // pasa a la próxima pregunta sin respuesta
+                const fs = e.target.closest('fieldset'); const next = fs && fs.nextElementSibling;
+                if (next && next.matches('fieldset') && !next.querySelector('input:checked')) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+            });
+            upd();
+        })();
+    </script>
+}

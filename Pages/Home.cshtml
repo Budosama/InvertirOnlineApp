@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Inicio";
     var demo = HttpContext.Session.GetString("IsDemo") == "true";
+    var perfil = InvertirOnlineApp.Services.InvestorProfile.Read(Request);
 }
 <link rel="stylesheet" href="~/css/home.css" asp-append-version="true" />
 
@@ -31,6 +32,14 @@
 </a>
 
 <a class="home-news" href="/Noticias"><i class="fas fa-newspaper"></i><span><strong>Noticias de tu portafolio</strong> Lo último de cada activo que tenés, con el tono de las noticias y los avisos oficiales.</span></a>
+@if (perfil == null)
+{
+    <a class="home-news" href="/Perfil"><i class="fas fa-user-check"></i><span><strong>Hacé tu test de perfil</strong> Ocho preguntas sobre tu horizonte y cómo llevás las bajas. Con eso, el diagnóstico del portafolio te compara contra la cartera recomendada para vos.</span></a>
+}
+else
+{
+    <a class="home-news" href="/Perfil"><i class="fas fa-user-check"></i><span><strong>Tu perfil: @perfil.Objetivos.Perfil.ToLowerInvariant(), @perfil.HorizonteTexto</strong> El diagnóstico del portafolio usa tu perfil para sus sugerencias. Podés rehacer el test cuando quieras.</span></a>
+}
 
 <div class="home-groups">
     <section>
@@ -47,12 +56,20 @@
             <i class="fas fa-building-columns"></i>
             <span><strong>Fundamental</strong><span>Balances de la SEC: calidad, deuda, crecimiento y valor razonable.</span></span>
         </a>
+        <a class="home-item" href="/Cripto">
+            <i class="fab fa-bitcoin"></i>
+            <span><strong>Cripto</strong><span>Las diez principales con señal de swing trading: entrada, stop y objetivos.</span></span>
+        </a>
     </section>
     <section>
         <h2>Tasas y macro</h2>
         <a class="home-item" href="/Letras">
             <i class="fas fa-file-invoice-dollar"></i>
             <span><strong>LECAPs y BONCAPs</strong><span>Cuál paga más para cada plazo, y cómo quedan contra el plazo fijo y la inflación.</span></span>
+        </a>
+        <a class="home-item" href="/Fondos">
+            <i class="fas fa-piggy-bank"></i>
+            <span><strong>Fondos y cauciones</strong><span>Los FCI que más rindieron en pesos y en dólares, y las tasas de caución del día.</span></span>
         </a>
         <a class="home-item" href="/TasasPlazosFijos">
             <i class="fas fa-percent"></i>

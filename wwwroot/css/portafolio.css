@@ -149,3 +149,16 @@
 .pf-compare .stat-row a.v small { font-size: .72rem; font-weight: 600; color: var(--c-muted); }
 
 .usd-tag { display: inline-block; margin-left: .35rem; padding: 0 .35rem; border-radius: 4px; font-size: .68rem; font-weight: 700; color: var(--c-accent); border: 1px solid color-mix(in srgb, var(--c-accent) 45%, transparent); vertical-align: middle; cursor: help; }
+
+.dx-side { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.dx-profile { font-size: var(--fs-sm); color: var(--c-muted); text-decoration: none; padding: .25rem .7rem; border: 1px solid var(--c-line-strong); border-radius: 99px; }
+.dx-profile b { color: var(--c-text); }
+.dx-profile:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.dx-profile.none { border-color: color-mix(in srgb, var(--c-accent) 50%, transparent); color: var(--c-accent); }
+.dx-vs { padding: 1.1rem 1.4rem; margin-bottom: 1.25rem; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); }
+.dx-vs h3 { font-size: var(--fs-sm); color: var(--c-muted); font-weight: 600; font-stretch: 100%; margin: 0 0 .7rem; }
+.dx-vs-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 6.5rem; gap: .8rem; align-items: center; margin-bottom: .55rem; font-size: var(--fs-sm); }
+.dx-vs-row b { text-align: right; font-weight: 650; }
+.dx-legend-inline { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin-top: .4rem; }
+.dx-legend-inline li { display: inline-flex; gap: .45rem; }
+@media (max-width: 575.98px) { .dx-side { align-items: flex-start; } .dx-vs-row { grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem; } }

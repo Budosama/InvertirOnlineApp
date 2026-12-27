@@ -406,11 +406,37 @@
                     <h2 id="dxTitle">Diagnóstico de tu cartera</h2>
                     <p>Reglas simples sobre concentración, sectores, moneda y rendimiento, calculadas con tus tenencias de hoy.</p>
                 </div>
+                <div class="dx-side">
+                @if (dx.Perfil is { } perf)
+                {
+                    <a class="dx-profile" href="/Perfil" title="Cambiar o rehacer el test">Perfil <b>@perf.Objetivos.Perfil.ToLowerInvariant()</b>, @perf.HorizonteTexto</a>
+                }
+                else
+                {
+                    <a class="dx-profile none" href="/Perfil">Sin perfil: <b>hacer el test</b></a>
+                }
                 <div class="dx-score @dxTone" title="Empieza en 100 y resta por cada alerta: 15 las importantes, 8 las moderadas.">
                     <b data-count="@dx.Score">@dx.Score</b><span>de 100</span>
                     <em>@dx.ScoreLabel</em>
                 </div>
+                </div>
             </header>
+
+            @if (dx.Perfil is { } pp)
+            {
+                var tg = pp.Objetivos;
+                var crT = Math.Min(tg.CriptoMax, 5);
+                <div class="dx-vs">
+                    <h3>Tu cartera frente a la recomendada para tu perfil</h3>
+                    <div class="dx-vs-row"><span>Tu cartera</span>
+                        <div class="dx-bar"><i style="--w:@dx.RentaVariable.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;--c:var(--p1)" title="Renta variable @dx.RentaVariable.ToString("0", ar) %"></i><i style="--w:@dx.RentaFija.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;--c:var(--p3)" title="Renta fija y liquidez @dx.RentaFija.ToString("0", ar) %"></i><i style="--w:@dx.Cripto.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;--c:var(--p2)" title="Cripto @dx.Cripto.ToString("0", ar) %"></i></div>
+                        <b>@dx.RentaVariable.ToString("0", ar) / @dx.RentaFija.ToString("0", ar) / @dx.Cripto.ToString("0", ar)</b></div>
+                    <div class="dx-vs-row"><span>Recomendada</span>
+                        <div class="dx-bar"><i style="--w:@(tg.RvObjetivo)%;--c:var(--p1)"></i><i style="--w:@(100 - tg.RvObjetivo - crT)%;--c:var(--p3)"></i><i style="--w:@(crT)%;--c:var(--p2)"></i></div>
+                        <b>@tg.RvObjetivo / @(100 - tg.RvObjetivo - crT) / @crT</b></div>
+                    <ul class="dx-legend dx-legend-inline"><li><i style="--c:var(--p1)"></i>Renta variable</li><li><i style="--c:var(--p3)"></i>Renta fija y liquidez</li><li><i style="--c:var(--p2)"></i>Cripto</li></ul>
+                </div>
+            }
 
             <div class="dx-comp">
                 @foreach (var (titulo, slices) in bars)
@@ -469,11 +495,15 @@
                          data-owned="@System.Text.Json.JsonSerializer.Serialize(Model.PortafolioItems.Select(i => i.titulo?.simbolo ?? "").Where(x => x != ""))">
                         <h3>Para tu próximo aporte</h3>
                         <ul>
+                            @if (dx.AporteARentaFija == true && dx.Perfil != null)
+                            {
+                                <li><b>Priorizá renta fija</b>: llevá el aporte a <a href="/Letras">LECAPs</a>, un <a href="/Fondos">FCI</a> o cauciones hasta acercarte a @dx.Perfil.Objetivos.RvObjetivo % en renta variable.</li>
+                            }
                             @foreach (var o in dx.Overweight)
                             {
                                 <li>No le sumes a <b>@o</b>: ya pesa mucho en la cartera.</li>
                             }
-                            @foreach (var sec in dx.MissingSectors.Take(4))
+                            @foreach (var sec in dx.MissingSectors.Take(dx.AporteARentaFija == true ? 2 : 4))
                             {
                                 <li data-sector="@sec">Sumá <b>@sec.ToLowerInvariant()</b>, que hoy no tenés o pesa poco. <span class="dx-picks"><a href="/Ranking?sector=@Uri.EscapeDataString(sec)">Ver las mejores del sector</a></span></li>
                             }

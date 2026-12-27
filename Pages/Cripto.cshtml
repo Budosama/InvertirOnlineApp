@@ -1,0 +1,297 @@
+@page
+@model InvertirOnlineApp.Pages.CriptoModel
+@using System.Text.Json
+@{
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string U(decimal? v) => v is decimal d ? "US$ " + d.ToString(d >= 1000 ? "#,##0" : d >= 1 ? "#,##0.00" : "0.0000", ar) : "—";
+    string Pc(decimal? v, string f = "0.0") => v is decimal d ? (d > 0 ? "+" : d < 0 ? "−" : "") + Math.Abs(d).ToString(f, ar) + " %" : "—";
+    string Cl(decimal? v) => v is decimal d ? (d >= 0 ? "text-success" : "text-danger") : "";
+    var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    var r = Model.Detalle;
+}
+<link rel="stylesheet" href="~/css/analysis.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/cripto.css" asp-append-version="true" />
+
+<div class="an">
+@if (r == null)
+{
+    <header class="page-head">
+        <div>
+            <h1>Cripto</h1>
+            <p>Las diez criptomonedas más líquidas, analizadas con velas diarias para operaciones de días a semanas (swing trading): tendencia, momento, punto de entrada, stop y objetivos.</p>
+            <p class="pf-fresh">Precios en dólares de Kraken y Coinbase, se actualizan cada hora@(Model.Stale ? " (sin conexión: últimos datos guardados)" : "")</p>
+        </div>
+    </header>
+
+    @if (Model.Lista.All(x => x.Error != null))
+    {
+        <div class="empty"><strong>No llegaron los precios</strong>Kraken y Coinbase no respondieron. Recargá en unos minutos.</div>
+    }
+    else
+    {
+        var ok = Model.Lista.Where(x => x.Error == null).ToList();
+        var compras = ok.Where(x => x.Stop != null && x.Tone is "good" or "ok").ToList();
+        var btcR = ok.FirstOrDefault(x => x.Symbol == "BTC");
+        <section class="cr-summary" aria-label="Resumen del mercado">
+            <div><span class="k">Bitcoin</span><b>@U(btcR?.Price)</b><small class="@Cl(btcR?.Chg1)">@Pc(btcR?.Chg1) hoy</small></div>
+            <div><span class="k">Tendencia de bitcoin</span><b>@(btcR?.Trend ?? "—")</b><small>@(btcR?.Trend == "Alcista" ? "Mercado a favor para comprar" : btcR?.Trend == "Bajista" ? "Mercado en contra: más cautela" : "Sin dirección clara")</small></div>
+            <div><span class="k">En tendencia alcista</span><b>@ok.Count(x => x.Trend == "Alcista") de @ok.Count</b><small>monedas sobre su media de 50 días</small></div>
+            <div><span class="k">Con entrada hoy</span><b>@compras.Count</b><small>@(compras.Count > 0 ? string.Join(", ", compras.Select(x => x.Symbol)) : "ninguna con buen riesgo")</small></div>
+        </section>
+
+        <div class="table-wrap cr-table">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Moneda</th>
+                        <th class="text-end">Precio</th>
+                        <th class="text-end">24 h</th>
+                        <th class="cr-opt text-end">7 días</th>
+                        <th class="cr-opt text-end">30 días</th>
+                        <th class="cr-opt">Tendencia</th>
+                        <th class="text-end cr-opt" title="Índice de fuerza relativa de 14 días: arriba de 70 sobrecomprada, abajo de 30 sobrevendida">RSI</th>
+                        <th class="text-end cr-opt" title="Movimiento promedio diario (ATR de 14 días)">Volat./día</th>
+                        <th class="text-end cr-opt" title="Puntaje técnico de 0 a 100 para ordenar">Puntaje</th>
+                        <th>Señal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var x in Model.Lista)
+                {
+                    if (x.Error != null)
+                    {
+                        <tr><td><b>@x.Symbol</b> <span class="an-muted">@x.Name</span></td><td colspan="9" class="an-muted">Sin datos por ahora</td></tr>
+                        continue;
+                    }
+                    <tr class="cr-row" data-href="/Cripto?symbol=@x.Symbol">
+                        <td><a href="/Cripto?symbol=@x.Symbol"><b>@x.Symbol</b></a> <span class="an-muted">@x.Name</span></td>
+                        <td class="text-end" data-sort-value="@x.Price.ToString(inv)">@U(x.Price)</td>
+                        <td class="text-end @Cl(x.Chg1)" data-sort-value="@((x.Chg1 ?? 0).ToString(inv))">@Pc(x.Chg1)</td>
+                        <td class="text-end cr-opt @Cl(x.Chg7)" data-sort-value="@((x.Chg7 ?? 0).ToString(inv))">@Pc(x.Chg7)</td>
+                        <td class="text-end cr-opt @Cl(x.Chg30)" data-sort-value="@((x.Chg30 ?? 0).ToString(inv))">@Pc(x.Chg30)</td>
+                        <td class="cr-opt"><span class="cr-trend @x.Trend.ToLowerInvariant()">@x.Trend</span></td>
+                        <td class="text-end cr-opt">@(x.Rsi?.ToString("0", ar) ?? "—")</td>
+                        <td class="text-end cr-opt">@(x.AtrPct?.ToString("0.0", ar) ?? "—") %</td>
+                        <td class="text-end cr-opt" data-sort-value="@x.Score"><span class="cr-score" style="--s:@x.Score">@x.Score</span></td>
+                        <td><span class="an-badge @x.Tone">@x.Signal</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+
+        <section class="cr-notes">
+            <div>
+                <h2>Cómo leer las señales</h2>
+                <dl>
+                    <div><dt><span class="an-badge good">Comprar en retroceso</span></dt><dd>Tendencia alcista y el precio volvió a su media de 20 días: buen punto para entrar con stop cercano.</dd></div>
+                    <div><dt><span class="an-badge good">Comprar en ruptura</span></dt><dd>Superó el máximo de 20 días con volumen. Mejor si vuelve a testear esa zona y la respeta.</dd></div>
+                    <div><dt><span class="an-badge ok">Rebote especulativo</span></dt><dd>Muy sobrevendida y empieza a girar. Va contra la tendencia: posición chica.</dd></div>
+                    <div><dt><span class="an-badge warn">Esperar retroceso</span></dt><dd>Subió demasiado rápido; comprar acá deja el stop muy lejos.</dd></div>
+                    <div><dt><span class="an-badge neutral">Esperar</span></dt><dd>No hay una entrada con buen riesgo hoy.</dd></div>
+                    <div><dt><span class="an-badge bad">Evitar</span></dt><dd>Tendencia bajista. No es venta obligada si ya la tenés, pero no es momento de sumar.</dd></div>
+                </dl>
+            </div>
+            <div>
+                <h2>Cómo comprarlas desde IOL</h2>
+                <p>IOL no opera criptomonedas directo, pero tiene CEDEARs de ETFs que las siguen: <a href="/TecnicalAnalysis?symbol=IBIT">IBIT</a> (bitcoin) y <a href="/TecnicalAnalysis?symbol=ETHA">ETHA</a> (ethereum). Cotizan en pesos, en horario de mercado, y se mueven con la cripto y con el dólar CCL.</p>
+                <p>Para el resto necesitás un exchange cripto.</p>
+                <h2>Manejo del riesgo</h2>
+                <p>En swing trading lo que define el resultado es cuánto perdés cuando te equivocás. Una regla habitual: que cada operación no arriesgue más del 1 % de tu capital. Si el stop está a 8 %, eso es una posición de 12,5 % del capital como máximo.</p>
+            </div>
+        </section>
+    }
+}
+else
+{
+    var coin = Model.Moneda!;
+    <div class="an-back"><a href="/Cripto"><i class="fas fa-arrow-left"></i> Todas las criptomonedas</a></div>
+    @if (r.Error != null)
+    {
+        <header class="page-head"><div><h1>@coin.Name</h1></div></header>
+        <div class="empty"><strong>No se pudo analizar @coin.Symbol</strong>@r.Error</div>
+    }
+    else
+    {
+        <header class="cr-head">
+            <div>
+                <h1>@coin.Name <small>@coin.Symbol</small></h1>
+                <p class="cr-price"><b>@U(r.Price)</b> <span class="@Cl(r.Chg1)">@Pc(r.Chg1) en 24 h</span></p>
+                <p class="pf-fresh">Vela diaria de @(Model.Fuente) del @r.LastCandle?.ToString("dd/MM/yyyy") (cierre 0 h UTC)@(Model.Stale ? ", últimos datos guardados" : "")</p>
+            </div>
+            <div class="cr-verdict @r.Tone">
+                <span class="k">Señal swing</span>
+                <b>@r.Signal</b>
+                <small>@r.Setup</small>
+            </div>
+        </header>
+
+        <section class="stat-row cr-stats">
+            <div><span class="k">7 días</span><span class="v @Cl(r.Chg7)">@Pc(r.Chg7)</span></div>
+            <div><span class="k">30 días</span><span class="v @Cl(r.Chg30)">@Pc(r.Chg30)</span></div>
+            <div><span class="k">90 días</span><span class="v @Cl(r.Chg90)">@Pc(r.Chg90)</span></div>
+            <div><span class="k">Tendencia</span><span class="v">@r.Trend</span></div>
+            <div><span class="k">RSI 14</span><span class="v">@(r.Rsi?.ToString("0", ar) ?? "—")</span></div>
+            <div><span class="k">Volatilidad diaria</span><span class="v">@(r.AtrPct?.ToString("0.0", ar)) %</span></div>
+            @if (r.VsBtc30 is decimal vb)
+            {
+                <div><span class="k">vs bitcoin, 30 días</span><span class="v @Cl(vb)">@(vb >= 0 ? "+" : "−")@Math.Abs(vb).ToString("0.0", ar) pts</span></div>
+            }
+            else
+            {
+                <div><span class="k">vs media de 200 días</span><span class="v @Cl(r.Ema200 is decimal e2 ? r.Price - e2 : null)">@Pc(r.Ema200 is decimal e3 && e3 > 0 ? (r.Price / e3 - 1) * 100 : null)</span></div>
+            }
+            <div><span class="k">Puntaje técnico</span><span class="v">@r.Score / 100</span></div>
+        </section>
+
+        <div class="an-grid cr-main">
+            <div class="c8">
+                <div class="an-card">
+                    <h2>Gráfico diario <small>últimos 6 meses; arrastrá para ver hasta un año</small></h2>
+                    <div id="crChart" class="cr-chart"></div>
+                    <div id="crRsi" class="cr-chart sub"></div>
+                    <ul class="cr-legend">
+                        <li><i style="--c:var(--c-accent)"></i>Media 20</li>
+                        <li><i style="--c:var(--c-s1)"></i>Media 50</li>
+                        <li><i style="--c:var(--c-s2)"></i>Media 200</li>
+                        <li class="dash"><i style="--c:var(--c-gain)"></i>Soporte</li>
+                        <li class="dash"><i style="--c:var(--c-loss)"></i>Resistencia</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="c4">
+                <div class="an-card cr-plan">
+                    <h2>Plan de la operación</h2>
+                    @if (r.Stop != null && r.EntryLow != null)
+                    {
+                        var entry = (r.EntryLow.Value + r.EntryHigh!.Value) / 2;
+                        <dl class="cr-levels">
+                            <div class="t2"><dt>Objetivo 2</dt><dd>@U(r.Target2) <small>@Pc((r.Target2 / entry - 1) * 100)</small></dd></div>
+                            <div class="t1"><dt>Objetivo 1</dt><dd>@U(r.Target1) <small>@Pc((r.Target1 / entry - 1) * 100)</small></dd></div>
+                            <div class="en"><dt>Zona de entrada</dt><dd>@U(r.EntryLow) –<br />@U(r.EntryHigh)</dd></div>
+                            <div class="st"><dt>Stop</dt><dd>@U(r.Stop) <small>@Pc(-r.RiskPct)</small></dd></div>
+                        </dl>
+                        <p class="cr-rr">Relación riesgo/beneficio al objetivo 1: <b>@r.RiskReward?.ToString("0.0", ar) a 1</b></p>
+                        <div class="cr-size">
+                            <label for="crCap">Tu capital para operar (US$)</label>
+                            <input id="crCap" class="form-control" type="number" min="0" step="100" value="1000" inputmode="decimal" />
+                            <label for="crRisk">Riesgo máximo por operación (%)</label>
+                            <input id="crRisk" class="form-control" type="number" min="0.25" max="5" step="0.25" value="1" inputmode="decimal" />
+                            <p id="crSizeOut" data-riskpct="@r.RiskPct?.ToString(inv)" data-price="@entry.ToString(inv)"></p>
+                        </div>
+                        <p class="an-small an-muted">El objetivo 1 es la primera resistencia (o 1,5 veces el riesgo); el 2, tres veces el riesgo. Una práctica común: vender la mitad en el 1 y subir el stop a la entrada.</p>
+                    }
+                    else
+                    {
+                        var debajo = r.Trend == "Bajista" || r.Price < (r.Ema50 ?? 0);
+                        <p class="an-muted">Hoy no hay una entrada con riesgo definido. @(debajo ? $"Volvé a mirarla si recupera la media de 50 días ({U(r.Ema50)}) y la sostiene." : r.Price > (r.Ema20 ?? 0) ? $"Mirá si rompe {U(r.High20)} con volumen o si retrocede a la media de 20 ({U(r.Ema20)})." : $"Mirá si recupera la media de 20 ({U(r.Ema20)}) o si rompe {U(r.High20)} con volumen.")</p>
+                        var niveles = new List<(string Cls, string Txt, decimal V)> { ("t1", "Máximo de 20 días", r.High20), ("en", "Media de 20", r.Ema20 ?? 0), ("en", "Media de 50", r.Ema50 ?? 0), ("st", "Mínimo de 20 días", r.Low20), ("now", "Precio actual", r.Price) };
+                        <dl class="cr-levels">
+                            @foreach (var n in niveles.Where(n => n.V > 0).OrderByDescending(n => n.V))
+                            {
+                                <div class="@n.Cls"><dt>@n.Txt</dt><dd>@U(n.V)</dd></div>
+                            }
+                        </dl>
+                    }
+                </div>
+                <div class="an-card">
+                    <h2>Por qué</h2>
+                    <ul class="cr-why">
+                        @foreach (var why in r.Reasons) { <li>@why</li> }
+                    </ul>
+                </div>
+                @if (coin.Cedear != null)
+                {
+                    <div class="an-card cr-cedear">
+                        <h2>En IOL</h2>
+                        <p>Podés tener exposición a @coin.Name con el CEDEAR <a href="/TecnicalAnalysis?symbol=@coin.Cedear"><b>@coin.Cedear</b></a>, en pesos y en horario de mercado.</p>
+                    </div>
+                }
+            </div>
+        </div>
+        <p class="page-foot">Análisis técnico automático con reglas generales. No es una recomendación de inversión. Las criptomonedas pueden caer más de 50 % y operan las 24 horas: los stops pueden ejecutarse lejos del precio fijado.</p>
+    }
+}
+</div>
+
+@section Scripts {
+    <script src="~/js/analysis.js" asp-append-version="true"></script>
+    @if (r == null)
+    {
+        <script>
+            document.querySelectorAll('.cr-row').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a')) location.href = tr.dataset.href; }));
+        </script>
+    }
+    else if (Model.Chart != null)
+    {
+        <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+        <script>
+            (function () {
+                const c = @Html.Raw(JsonSerializer.Serialize(Model.Chart, json));
+                const sup = @Html.Raw(JsonSerializer.Serialize(r.Supports));
+                const res = @Html.Raw(JsonSerializer.Serialize(r.Resistances));
+                const plan = @Html.Raw(JsonSerializer.Serialize(new { r.Stop, r.Target1, r.Target2, r.EntryLow, r.EntryHigh }, json));
+                const last = c.c[c.c.length - 1], dec = last >= 1000 ? 0 : last >= 1 ? 2 : 4;
+                const base = {
+                    layout: { background: { color: 'transparent' }, textColor: tc('--c-muted'), fontSize: 11, fontFamily: 'Archivo, sans-serif' },
+                    grid: { vertLines: { color: tc('--c-line') }, horzLines: { color: tc('--c-line') } },
+                    rightPriceScale: { borderColor: tc('--c-line-strong') },
+                    timeScale: { borderColor: tc('--c-line-strong') },
+                    crosshair: { mode: 0 },
+                    localization: { locale: 'es-AR', priceFormatter: p => p.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) },
+                };
+                const line = vals => vals.map((v, i) => v === null ? { time: c.t[i] } : { time: c.t[i], value: v });
+                const thin = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+
+                const el = document.getElementById('crChart');
+                const main = LightweightCharts.createChart(el, { ...base, height: el.clientHeight });
+                const k = main.addCandlestickSeries({ upColor: tc('--c-gain'), downColor: tc('--c-loss'), borderVisible: false, wickUpColor: tc('--c-gain'), wickDownColor: tc('--c-loss') });
+                k.setData(c.t.map((t, i) => ({ time: t, open: c.o[i], high: c.h[i], low: c.l[i], close: c.c[i] })));
+                main.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-accent') }).setData(line(c.ema20));
+                main.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-s1') }).setData(line(c.ema50));
+                main.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-s2') }).setData(line(c.ema200));
+                const vol = main.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+                main.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+                vol.setData(c.t.map((t, i) => ({ time: t, value: c.v[i], color: c.c[i] >= c.o[i] ? alpha(tc('--c-gain'), .3) : alpha(tc('--c-loss'), .3) })));
+                sup.forEach(p => k.createPriceLine({ price: p, color: tc('--c-gain'), lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: '' }));
+                res.forEach(p => k.createPriceLine({ price: p, color: tc('--c-loss'), lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: '' }));
+                if (plan.stop) k.createPriceLine({ price: plan.stop, color: tc('--c-loss'), lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'stop' });
+                if (plan.target1) k.createPriceLine({ price: plan.target1, color: tc('--c-gain'), lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'obj. 1' });
+                if (plan.target2) k.createPriceLine({ price: plan.target2, color: tc('--c-gain'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'obj. 2' });
+
+                const rEl = document.getElementById('crRsi');
+                const rc = LightweightCharts.createChart(rEl, { ...base, height: rEl.clientHeight });
+                const rs = rc.addLineSeries({ ...thin, lineWidth: 2, color: tc('--c-accent'), lastValueVisible: true });
+                rs.setData(line(c.rsi));
+                [70, 30].forEach(v => rs.createPriceLine({ price: v, color: tc('--c-line-strong'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+
+                const charts = [main, rc];
+                const days = window.matchMedia('(max-width: 575.98px)').matches ? 90 : 180;
+                main.timeScale().setVisibleLogicalRange({ from: c.t.length - days, to: c.t.length + 3 });
+                rc.timeScale().setVisibleLogicalRange({ from: c.t.length - days, to: c.t.length + 3 });
+                let syncing = false;
+                charts.forEach(src => src.timeScale().subscribeVisibleLogicalRangeChange(range => {
+                    if (syncing || !range) return; syncing = true;
+                    charts.filter(x => x !== src).forEach(x => x.timeScale().setVisibleLogicalRange(range));
+                    syncing = false;
+                }));
+                new ResizeObserver(() => charts.forEach((ch, i) => ch.applyOptions({ width: [el, rEl][i].clientWidth }))).observe(el);
+            })();
+
+            (function () {
+                const out = document.getElementById('crSizeOut');
+                if (!out) return;
+                const cap = document.getElementById('crCap'), risk = document.getElementById('crRisk');
+                const fmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+                const calc = () => {
+                    const C = +cap.value || 0, R = +risk.value || 0, stopPct = +out.dataset.riskpct;
+                    if (!C || !R || !stopPct) { out.textContent = ''; return; }
+                    const size = Math.min(C, C * (R / 100) / (stopPct / 100));
+                    out.innerHTML = `Comprá hasta <b>US$ ${fmt.format(size)}</b> (${fmt.format(size / C * 100)} % del capital). Si toca el stop perdés US$ ${fmt.format(size * stopPct / 100)}.`;
+                };
+                cap.addEventListener('input', calc); risk.addEventListener('input', calc); calc();
+            })();
+        </script>
+    }
+}

@@ -1,0 +1,83 @@
+/* Cripto: lista con señales swing y ficha con plan de operación */
+.an .pf-fresh { font-size: var(--fs-sm); color: var(--c-muted); margin: .25rem 0 0; }
+.an-back { margin: 0 0 1rem; font-size: var(--fs-sm); }
+
+.cr-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--c-line); border: 1px solid var(--c-line); border-radius: var(--r-md); overflow: hidden; margin-bottom: 1.25rem; }
+.cr-summary > div { background: var(--c-surface); padding: .9rem 1.1rem; display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.cr-summary .k { font-size: var(--fs-xs); color: var(--c-muted); }
+.cr-summary b { font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+.cr-summary small { color: var(--c-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767.98px) { .cr-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.cr-table td, .cr-table th { white-space: nowrap; vertical-align: middle; }
+.cr-row { cursor: pointer; }
+.cr-row:hover td { background: var(--c-surface-2); }
+.cr-trend { font-weight: 600; }
+.cr-trend.alcista { color: var(--c-gain); }
+.cr-trend.bajista { color: var(--c-loss); }
+.cr-trend.lateral { color: var(--c-muted); }
+.cr-score { display: inline-block; min-width: 2.6rem; padding: .1rem .4rem; border-radius: 6px; text-align: center; font-weight: 700;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c-accent) 22%, transparent) calc(var(--s) * 1%), transparent 0); }
+
+.cr-notes { display: grid; grid-template-columns: 3fr 2fr; gap: 2rem; margin-top: 2rem; }
+.cr-notes h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .7rem; }
+.cr-notes h2:not(:first-child) { margin-top: 1.4rem; }
+.cr-notes p { color: var(--c-muted); font-size: var(--fs-sm); max-width: 62ch; }
+.cr-notes dl { margin: 0; display: grid; gap: .55rem; }
+.cr-notes dl > div { display: grid; grid-template-columns: 11.5rem 1fr; gap: .8rem; align-items: baseline; }
+.cr-notes dd { margin: 0; color: var(--c-muted); font-size: var(--fs-sm); }
+@media (max-width: 991.98px) { .cr-notes { grid-template-columns: 1fr; } }
+@media (max-width: 575.98px) { .cr-notes dl > div { grid-template-columns: 1fr; gap: .2rem; } }
+
+/* Ficha */
+.cr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1.25rem; margin-bottom: 1.25rem; }
+.cr-head h1 { font-size: var(--fs-3xl); font-weight: 800; font-stretch: 122%; letter-spacing: -.025em; margin: 0; line-height: 1.05; }
+.cr-head h1 small { font-size: .45em; color: var(--c-muted); font-weight: 600; font-stretch: 100%; letter-spacing: 0; margin-left: .3rem; }
+.cr-price { margin: .4rem 0 0; font-size: 1.05rem; }
+.cr-price b { font-size: 1.6rem; font-weight: 700; margin-right: .5rem; }
+.cr-verdict { --t: var(--c-neutral); border: 1px solid color-mix(in srgb, var(--t) 55%, transparent); background: color-mix(in srgb, var(--t) 9%, var(--c-surface));
+    border-radius: var(--r-md); padding: .8rem 1.2rem; min-width: 15rem; display: flex; flex-direction: column; }
+.cr-verdict.good { --t: var(--c-gain); } .cr-verdict.ok { --t: var(--c-ok); } .cr-verdict.warn { --t: var(--c-warn); } .cr-verdict.bad { --t: var(--c-loss); }
+.cr-verdict .k { font-size: var(--fs-xs); color: var(--c-muted); }
+.cr-verdict b { font-size: 1.35rem; color: var(--t); font-weight: 750; }
+.cr-verdict small { color: var(--c-muted); }
+.cr-stats { margin-bottom: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 575.98px) { .cr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.cr-chart { height: 420px; }
+.cr-chart.sub { height: 110px; margin-top: .4rem; }
+@media (max-width: 575.98px) { .cr-chart { height: 300px; } }
+.cr-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; list-style: none; padding: 0; margin: .6rem 0 0; font-size: var(--fs-xs); color: var(--c-muted); }
+.cr-legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.cr-legend i { width: 14px; height: 2px; background: var(--c); }
+.cr-legend li.dash i { background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 5px); }
+
+/* Escalera de niveles: objetivos arriba, stop abajo, como en el gráfico */
+.cr-levels { margin: 0 0 .8rem; display: grid; border-left: 3px solid var(--c-line-strong); }
+.cr-levels > div { display: flex; justify-content: space-between; gap: .8rem; padding: .45rem 0 .45rem .8rem; border-bottom: 1px solid var(--c-line); position: relative; }
+.cr-levels > div:last-child { border-bottom: 0; }
+.cr-levels > div::before { content: ""; position: absolute; left: -3px; top: 0; bottom: 0; width: 3px; background: var(--c); }
+.cr-levels .t2, .cr-levels .t1 { --c: var(--c-gain); }
+.cr-levels .t2 { --c: color-mix(in srgb, var(--c-gain) 55%, transparent); }
+.cr-levels .en { --c: var(--c-accent); }
+.cr-levels .st { --c: var(--c-loss); }
+.cr-levels .now { --c: var(--c-text); }
+.cr-levels .now dt, .cr-levels .now dd { color: var(--c-text); font-weight: 700; }
+.cr-levels dt { font-weight: 500; color: var(--c-muted); font-size: var(--fs-sm); }
+.cr-levels dd { margin: 0; font-weight: 650; text-align: right; }
+.cr-levels dd small { display: block; color: var(--c-muted); font-weight: 400; font-size: var(--fs-xs); }
+.cr-rr { font-size: var(--fs-sm); margin: 0 0 .9rem; }
+.cr-size { display: grid; gap: .3rem; padding: .8rem; border-radius: var(--r-sm, 8px); background: var(--c-surface-2); margin-bottom: .8rem; }
+.cr-size label { font-size: var(--fs-xs); color: var(--c-muted); }
+.cr-size label:not(:first-child) { margin-top: .3rem; }
+.cr-size p { margin: .4rem 0 0; font-size: var(--fs-sm); }
+.cr-why { margin: 0; padding-left: 1.1rem; display: grid; gap: .45rem; font-size: var(--fs-sm); }
+.cr-cedear p { margin: 0; font-size: var(--fs-sm); }
+@media (max-width: 767.98px) {
+    .cr-table .cr-opt { display: none; }
+    .cr-table td:first-child .an-muted { display: block; font-size: var(--fs-xs); }
+    .cr-summary small { white-space: normal; }
+    .cr-table td:last-child { white-space: normal; }
+    .cr-table .an-badge { white-space: normal; font-size: .72rem; line-height: 1.25; text-align: center; }
+    .cr-table td, .cr-table th { padding-left: .45rem; padding-right: .45rem; }
+}

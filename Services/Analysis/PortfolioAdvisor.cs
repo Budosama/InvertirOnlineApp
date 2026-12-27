@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using InvertirOnlineApp.Models;
 using InvertirOnlineApp.Services.Data;
+using InvertirOnlineApp.Services;
 
 namespace InvertirOnlineApp.Services.Analysis
 {
@@ -40,6 +41,13 @@ namespace InvertirOnlineApp.Services.Analysis
             public List<string> MissingSectors { get; set; } = new();
             /// <summary>Posiciones a no seguir sumando (ya pesan mucho).</summary>
             public List<string> Overweight { get; set; } = new();
+            /// <summary>Perfil usado (null si el usuario no hizo el test).</summary>
+            public InvestorProfile? Perfil { get; set; }
+            public decimal RentaVariable { get; set; }
+            public decimal RentaFija { get; set; }
+            public decimal Cripto { get; set; }
+            /// <summary>Según el perfil, el próximo aporte conviene a renta fija (true), a renta variable (false) o da igual (null).</summary>
+            public bool? AporteARentaFija { get; set; }
         }
 
         private class Pos
@@ -61,9 +69,12 @@ namespace InvertirOnlineApp.Services.Analysis
 
         /// <param name="pfForDays">Rendimiento de un plazo fijo en N días (%), o 0 si no hay TNA.</param>
         /// <param name="mep">Dólar MEP, para valuar en pesos las tenencias nominadas en dólares.</param>
-        public static Diagnosis Analyze(IReadOnlyList<Activo> items, Func<int, decimal> pfForDays, decimal? mep)
+        public static Diagnosis Analyze(IReadOnlyList<Activo> items, Func<int, decimal> pfForDays, decimal? mep, InvestorProfile? perfil = null)
         {
-            var d = new Diagnosis();
+            var d = new Diagnosis { Perfil = perfil };
+            var t = perfil?.Objetivos;
+            int maxPos = t?.MaxPosicion ?? 15;     // a partir de acá, una sola acción pesa demasiado
+            int criptoMax = t?.CriptoMax ?? 10;
             var pos = items.Where(i => i.titulo != null).Select(i =>
             {
                 var sym = i.titulo.simbolo.ToUpperInvariant();
@@ -98,30 +109,30 @@ namespace InvertirOnlineApp.Services.Analysis
             // ni los FCI (un fondo de ahorro en dólares o money market no "cae 30 %" como una acción)
             var single = pos.Where(p => !IndexEtfs.Contains(p.Sym) && p.Type != "Fondos (FCI)").ToList();
             var top = single.Count > 0 ? single[0] : pos[0];
-            if (pos.Count > 1 && top.W > 25)
+            if (pos.Count > 1 && top.W > maxPos + 10)
             {
-                var sell = top.Value - 0.15m * d.Total;
+                var sell = top.Value - maxPos / 100m * d.Total;
                 f.Add(new Finding
                 {
                     Tone = "bad", Title = $"{top.Sym} pesa {P(top.W)} de la cartera",
                     Detail = $"Si {top.Sym} cae 30 %, tu cartera pierde {P(top.W * 0.3m)} solo por esa posición.",
-                    Action = $"Para llevarla a 15 %: no le sumes en los próximos aportes, o vendé cerca de {M(sell)} y repartilo en el resto.",
+                    Action = $"Para llevarla a {maxPos} %{(t != null ? $" (lo recomendado para un perfil {t.Perfil.ToLowerInvariant()})" : "")}: no le sumes en los próximos aportes, o vendé cerca de {M(sell)} y repartilo en el resto.",
                 });
                 d.Overweight.Add(top.Sym);
             }
-            else if (pos.Count > 1 && top.W > 15)
+            else if (pos.Count > 1 && top.W > maxPos)
             {
                 f.Add(new Finding
                 {
                     Tone = "warn", Title = $"{top.Sym} pesa {P(top.W)} de la cartera",
-                    Detail = "Arriba de 15 %, una sola posición ya mueve mucho el resultado total.",
+                    Detail = $"Arriba de {maxPos} %{(t != null ? $" (el límite para tu perfil {t.Perfil.ToLowerInvariant()})" : "")}, una sola posición ya mueve mucho el resultado total.",
                     Action = $"Con los próximos aportes, priorizá otras posiciones antes que {top.Sym}.",
                 });
                 d.Overweight.Add(top.Sym);
             }
             else if (pos.Count > 1)
-                f.Add(new Finding { Tone = "good", Title = "Ninguna acción pasa el 15 %", Detail = $"La más grande es {top.Sym}, con {P(top.W)}." });
-            d.Overweight.AddRange(single.Where(p => p != top && p.W > 15).Select(p => p.Sym));
+                f.Add(new Finding { Tone = "good", Title = $"Ninguna acción pasa el {maxPos} %", Detail = $"La más grande es {top.Sym}, con {P(top.W)}." });
+            d.Overweight.AddRange(single.Where(p => p != top && p.W > maxPos).Select(p => p.Sym));
 
             // 2) Diversificación real (número efectivo de posiciones)
             var hhi = pos.Sum(p => (p.W / 100) * (p.W / 100));
@@ -259,20 +270,75 @@ namespace InvertirOnlineApp.Services.Analysis
 
             // 11) Cripto
             var crypto = Pct(p => p.Exposure == "Cripto");
-            if (crypto > 10)
+            if (crypto > criptoMax)
                 f.Add(new Finding
                 {
                     Tone = "warn", Title = $"Cripto es {P(crypto)} de la cartera",
                     Detail = "Puede caer 50 % o más en pocos meses.",
-                    Action = "Si querés mantener la exposición, que no pase de 5 a 10 % del total.",
+                    Action = t != null ? $"Para un perfil {t.Perfil.ToLowerInvariant()}, que no pase del {criptoMax} % del total." : "Si querés mantener la exposición, que no pase de 5 a 10 % del total.",
                 });
 
             // 12) Sin renta fija
-            if (Pct(p => p.Type is "Bonos" or "Letras" or "Obligaciones negociables" or "Cauciones") == 0 && pos.Count >= 3)
+            // (con perfil, lo cubre la comparación contra la cartera recomendada)
+            if (t == null && Pct(p => p.Type is "Bonos" or "Letras" or "Obligaciones negociables" or "Cauciones") == 0 && pos.Count >= 3)
                 f.Add(new Finding
                 {
                     Tone = "info", Title = "No tenés renta fija",
                     Detail = "Toda la cartera es renta variable: con horizonte largo está bien, pero vas a ver caídas fuertes sin nada que las amortigüe.",
+                });
+
+            // 13) Frente al perfil del usuario
+            d.Cripto = crypto;
+            d.RentaVariable = Pct(p => (p.Type is "CEDEARs" or "Acciones argentinas") && p.Exposure != "Cripto");
+            d.RentaFija = Math.Max(0, 100 - d.RentaVariable - d.Cripto);
+            if (t != null)
+            {
+                var rv = d.RentaVariable;
+                var perfilTxt = t.Perfil.ToLowerInvariant();
+                if (rv > t.RvMax + 3)
+                {
+                    d.AporteARentaFija = true;
+                    f.Add(new Finding
+                    {
+                        Tone = rv > t.RvMax + 15 ? "bad" : "warn",
+                        Title = $"Tenés {P(rv)} en renta variable; para tu perfil {perfilTxt} se recomienda {t.RvMin}–{t.RvMax} %",
+                        Detail = $"Si las acciones caen 30 %, tu cartera caería cerca de {P(rv * 0.3m)}. Es más riesgo del que encaja con tus respuestas.",
+                        Action = $"Para acercarte a {t.RvObjetivo} %, pasá cerca de {M((rv - t.RvObjetivo) / 100 * d.Total)} a renta fija (LECAPs, FCI, bonos cortos) o llevá ahí los próximos aportes.",
+                        Link = "/Letras", LinkText = "Ver qué LECAP paga más",
+                    });
+                }
+                else if (rv < t.RvMin - 3)
+                {
+                    d.AporteARentaFija = false;
+                    f.Add(new Finding
+                    {
+                        Tone = rv < t.RvMin - 15 ? "warn" : "info",
+                        Title = $"Tenés {P(rv)} en renta variable; tu perfil {perfilTxt} admite {t.RvMin}–{t.RvMax} %",
+                        Detail = perfil!.Objetivo == "crecimiento"
+                            ? "Para tu objetivo de hacer crecer el capital, estás más conservador de lo necesario."
+                            : "Estás por debajo de lo que tu perfil tolera: podrías buscar algo más de rendimiento.",
+                        Action = $"Para acercarte a {t.RvObjetivo} %, podrías llevar cerca de {M((t.RvObjetivo - rv) / 100 * d.Total)} a CEDEARs diversificados (por ejemplo un ETF amplio como SPY) o a las mejores empresas del ranking.",
+                        Link = "/Ranking", LinkText = "Ver el ranking por sector",
+                    });
+                }
+                else
+                    f.Add(new Finding { Tone = "good", Title = $"Coincide con tu perfil {perfilTxt}", Detail = $"{P(rv)} en renta variable, dentro de lo recomendado ({t.RvMin}–{t.RvMax} %)." });
+
+                if (perfil!.Horizonte == "corto" && d.RentaFija < 50)
+                    f.Add(new Finding
+                    {
+                        Tone = "warn", Title = "Vas a necesitar la plata pronto y la mayor parte está en activos que suben y bajan",
+                        Detail = $"Solo {P(d.RentaFija)} está en renta fija o liquidez. Si hay una baja justo cuando la necesitás, tendrías que vender perdiendo.",
+                        Action = "Lo que vas a usar en menos de un año conviene tenerlo en LECAPs que venzan antes de esa fecha, cauciones o un FCI money market.",
+                        Link = "/Fondos", LinkText = "Ver FCI y cauciones",
+                    });
+            }
+            else
+                f.Add(new Finding
+                {
+                    Tone = "info", Title = "Hacé tu test de perfil para recomendaciones a medida",
+                    Detail = "Con tu horizonte y tu tolerancia a las bajas, el diagnóstico compara tu cartera con una cartera recomendada para vos.",
+                    Link = "/Perfil", LinkText = "Hacer el test (2 minutos)",
                 });
 
             d.Findings = f.OrderBy(x => x.Order).ToList();

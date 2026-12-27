@@ -1,0 +1,191 @@
+@page
+@model InvertirOnlineApp.Pages.FondosModel
+@{
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string P(decimal? v, string f = "0.00") => v is decimal d ? d.ToString(f, ar) + " %" : "—";
+    string Cl(decimal? v) => v is decimal d ? (d >= 0 ? "text-success" : "text-danger") : "";
+    string Pat(decimal v) => v >= 1_000_000_000_000m ? (v / 1_000_000_000_000m).ToString("0.0", ar) + " billones"
+        : v >= 1_000_000_000m ? (v / 1_000_000_000m).ToString("#,##0", ar) + " mil M" : (v / 1_000_000m).ToString("#,##0.0", ar) + " M";
+    string Url(string? cat = null, bool? usd = null, string? orden = null)
+    {
+        var c = cat ?? Model.Cat; var u = usd ?? Model.Usd; var o = orden ?? Model.Orden;
+        return $"/Fondos?cat={c}{(u ? "&moneda=usd" : "")}{(o != "r30" ? "&orden=" + o : "")}";
+    }
+    var top = Model.Filas.FirstOrDefault(x => x.F.Tna30 != null);
+    var cau1 = Model.CaucionesPesos.Where(c => c.Plazo <= 7).OrderByDescending(c => c.Monto ?? 0).FirstOrDefault();
+    var sug = Model.Sugerencia();
+}
+<link rel="stylesheet" href="~/css/fondos.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Fondos comunes y cauciones</h1>
+        <p>Los fondos comunes de inversión (FCI) del mercado, ordenados por lo que rindieron de verdad: comparamos el valor de la cuotaparte de hoy con el de hace 30, 90 y 365 días. Al lado, las tasas de caución para colocar a pocos días.</p>
+        @if (Model.FechaDatos is DateTime fd)
+        {
+            <p class="pf-fresh">Cuotapartes de la CAFCI (vía argentinadatos.com) al @fd.ToString("dd/MM/yyyy")@(Model.Stale ? " (sin conexión: últimos datos guardados)" : "")</p>
+        }
+    </div>
+</header>
+
+@if (sug != null)
+{
+    <div class="notice info fd-prof"><i class="fas fa-user-check" aria-hidden="true"></i><span>@sug <a href="/Perfil">Ver mi perfil</a></span></div>
+}
+else
+{
+    <div class="notice info fd-prof"><i class="fas fa-user" aria-hidden="true"></i><span>¿No sabés qué tipo de fondo te conviene? <a href="/Perfil">Hacé el test de perfil</a> y te lo marcamos acá.</span></div>
+}
+
+<nav class="fd-tabs" aria-label="Categoría de fondo">
+    @foreach (var c in InvertirOnlineApp.Services.Data.FciService.Categorias)
+    {
+        var n = Model.Conteo.TryGetValue(c.Id, out var cc) ? (Model.Usd ? cc.Dolares : cc.Pesos) : 0;
+        <a href="@Url(cat: c.Id)" aria-current="@(c.Id == Model.Cat ? "page" : null)">@c.Nombre <small>@n</small></a>
+    }
+</nav>
+
+<div class="fd-bar">
+    <p class="fd-desc">@Model.Categoria.Descripcion</p>
+    <div class="fd-tools">
+        <div class="seg" role="group" aria-label="Moneda del fondo">
+            <a class="seg-a" href="@Url(usd: false)" aria-pressed="@((!Model.Usd).ToString().ToLowerInvariant())">En pesos</a>
+            <a class="seg-a" href="@Url(usd: true)" aria-pressed="@(Model.Usd.ToString().ToLowerInvariant())">En dólares</a>
+        </div>
+        <label class="fd-sort">Ordenar por
+            <select class="form-select form-select-sm" onchange="location.href=this.value">
+                <option value="@Url(orden: "r30")" selected="@(Model.Orden == "r30")">Rendimiento 30 días</option>
+                <option value="@Url(orden: "r90")" selected="@(Model.Orden == "r90")">Rendimiento 90 días</option>
+                <option value="@Url(orden: "r365")" selected="@(Model.Orden == "r365")">Rendimiento 1 año</option>
+                <option value="@Url(orden: "patrimonio")" selected="@(Model.Orden == "patrimonio")">Tamaño del fondo</option>
+            </select>
+        </label>
+    </div>
+</div>
+
+@if (Model.Filas.Count == 0)
+{
+    <div class="empty">
+        @if (Model.FechaDatos == null)
+        {
+            <strong>No llegaron los datos de los fondos</strong><span>La fuente no respondió. Recargá en unos minutos.</span>
+        }
+        else
+        {
+            <strong>No hay fondos @Model.Categoria.Nombre.ToLowerInvariant() en @(Model.Usd ? "dólares" : "pesos") con tamaño suficiente</strong><span>Probá con la otra moneda u otra categoría.</span>
+        }
+    </div>
+}
+else
+{
+    @if (top != null)
+    {
+        <section class="fd-compare" aria-label="Comparación">
+            <div>
+                <span class="k">El que más rindió en 30 días</span>
+                <b>@top.Base</b>
+                <small>@P(top.F.Tna30, "0.0") TNA equivalente@(top.Clase != null ? $", clase {top.Clase}" : "")</small>
+            </div>
+            @if (!Model.Usd)
+            {
+                <div>
+                    <span class="k">Mejor plazo fijo hoy</span>
+                    <b>@P(Model.PlazoFijoTna, "0.0") TNA</b>
+                    <small>@(Model.PlazoFijoBanco ?? "Sin datos de bancos")</small>
+                </div>
+                <div>
+                    <span class="k">Caución a @(cau1?.Plazo ?? 1) día@(cau1?.Plazo == 1 ? "" : "s")</span>
+                    <b>@P(cau1?.Tasa, "0.0") TNA</b>
+                    <small>Tasa del mercado, antes de comisiones</small>
+                </div>
+            }
+            else
+            {
+                var cu = Model.CaucionesDolares.OrderByDescending(c => c.Monto ?? 0).FirstOrDefault();
+                <div>
+                    <span class="k">Caución en dólares</span>
+                    <b>@P(cu?.Tasa, "0.0") TNA</b>
+                    <small>@(cu != null ? $"a {cu.Plazo} días" : "sin operaciones hoy")</small>
+                </div>
+            }
+        </section>
+    }
+
+    <div class="table-wrap">
+        <table class="table fd-table">
+            <thead>
+                <tr>
+                    <th>Fondo</th>
+                    <th class="text-end" title="Rendimiento de la cuotaparte en los últimos 30 días">30 días</th>
+                    <th class="text-end" title="El rendimiento de 30 días llevado a tasa nominal anual, para comparar con un plazo fijo">TNA equiv.</th>
+                    <th class="text-end">90 días</th>
+                    <th class="text-end">1 año</th>
+                    <th class="text-end" title="Patrimonio sumando todas las clases del fondo">Patrimonio</th>
+                    @if (!Model.Usd && Model.PlazoFijoTna != null)
+                    {
+                        <th class="text-end" title="Diferencia de TNA contra el mejor plazo fijo">vs plazo fijo</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var x in Model.Filas)
+                {
+                    <tr>
+                        <td>
+                            <b>@x.Base</b>
+                            <small class="fd-sub">@(x.Clase != null ? $"Clase {x.Clase}" : "")@(x.Clases > 1 ? $" (la que más rindió de {x.Clases})" : "")</small>
+                        </td>
+                        <td class="text-end @Cl(x.F.R30)" data-sort-value="@((x.F.R30 ?? -999).ToString(inv))">@P(x.F.R30)</td>
+                        <td class="text-end" data-sort-value="@((x.F.Tna30 ?? -999).ToString(inv))"><b>@P(x.F.Tna30, "0.0")</b></td>
+                        <td class="text-end @Cl(x.F.R90)" data-sort-value="@((x.F.R90 ?? -999).ToString(inv))">@P(x.F.R90)</td>
+                        <td class="text-end @Cl(x.F.R365)" data-sort-value="@((x.F.R365 ?? -999).ToString(inv))">@P(x.F.R365, "0.0")</td>
+                        <td class="text-end" data-sort-value="@x.PatrimonioTotal.ToString(inv)">@(Model.Usd ? "US$ " : "$ ")@Pat(x.PatrimonioTotal)</td>
+                        @if (!Model.Usd && Model.PlazoFijoTna is decimal pf)
+                        {
+                            var d = x.F.Tna30 - pf;
+                            <td class="text-end @Cl(d)" data-sort-value="@((d ?? -999).ToString(inv))">@(d is decimal dd ? (dd >= 0 ? "+" : "−") + Math.Abs(dd).ToString("0.0", ar) + " pts" : "—")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="field-hint">Rendimientos pasados, ya netos de los honorarios del fondo (están incluidos en la cuotaparte). No garantizan rendimientos futuros. Se muestran fondos con patrimonio de al menos @(Model.Usd ? "US$ 2 M" : "$ 2.000 M"). Para suscribir, buscá el fondo en la sección Fondos de IOL: no todos están disponibles ahí.</p>
+}
+
+<h2 class="section-title">Cauciones</h2>
+<p class="fd-desc">La caución es un préstamo de corto plazo con garantía, que se opera en la bolsa: colocás pesos a 1, 7 o 30 días a una tasa fija. En IOL está en Operar → Cauciones. Es de lo más seguro del mercado, pero la tasa cambia todos los días.</p>
+<div class="fd-cau">
+    @foreach (var (titulo, lista, sim) in new[] { ("En pesos", Model.CaucionesPesos, "$"), ("En dólares", Model.CaucionesDolares, "US$") })
+    {
+        var vis = lista.Where(c => (c.Monto ?? 0) > 0).OrderByDescending(c => c.Monto).Take(8).OrderBy(c => c.Plazo).ToList();
+        <section class="panel">
+            <h3>@titulo</h3>
+            @if (vis.Count == 0)
+            {
+                <p class="fd-muted">Sin operaciones registradas hoy.</p>
+            }
+            else
+            {
+                var maxT = vis.Max(c => c.Tasa);
+                <table class="table table-sm fd-cau-t">
+                    <thead><tr><th>Plazo</th><th>TNA</th><th class="text-end">Rango del día</th><th class="text-end">Operado</th></tr></thead>
+                    <tbody>
+                    @foreach (var c in vis)
+                    {
+                        <tr>
+                            <td>@c.Plazo día@(c.Plazo == 1 ? "" : "s")</td>
+                            <td><span class="fd-rate" style="--w:@((c.Tasa / maxT * 100).ToString("0", inv))%"><b>@c.Tasa.ToString("0.0", ar) %</b></span></td>
+                            <td class="text-end fd-muted">@(c.Min is decimal mn && c.Max is decimal mx && mn != mx ? $"{mn.ToString("0.0", ar)} – {mx.ToString("0.0", ar)} %" : "—")</td>
+                            <td class="text-end">@sim @Pat(c.Monto ?? 0)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+</div>
+<p class="field-hint">Los plazos con más volumen operado. A la tasa hay que restarle la comisión y los derechos de mercado, que en plazos de 1 día pesan bastante.</p>
+<p class="page-foot">Información general, no es una recomendación de inversión.</p>
