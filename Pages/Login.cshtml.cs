@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Http;
 using RestSharp;
@@ -72,6 +72,7 @@ public class LoginModel : PageModel
             // Se guarda el JSON completo (incluye refresh_token) para poder renovar el token cada 15 minutos.
             IolClient.StoreToken(HttpContext.Session, response.Content!);
             HttpContext.Session.Remove("IsDemo");
+            HttpContext.Session.SetString("UserKey", InvertirOnlineApp.Services.Data.PortfolioSource.HashUser(Username));
             return RedirectToPage("/Home");
         }
         else

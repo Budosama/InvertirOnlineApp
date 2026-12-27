@@ -1,0 +1,29 @@
+/* Alertas de precio */
+.al-small { font-size: var(--fs-xs); color: var(--c-muted); font-weight: 400; }
+.al-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-bottom: 1.5rem; }
+@media (max-width: 991.98px) { .al-layout { grid-template-columns: 1fr; } }
+.al-form h2, .al-notif h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 .9rem; }
+.al-field { border: 0; padding: 0; margin: 0 0 .9rem; min-width: 0; }
+.al-field legend, .al-field > label { font-size: var(--fs-sm); color: var(--c-muted); margin-bottom: .35rem; display: block; float: none; width: auto; padding: 0; font-weight: 500; }
+.al-seg { display: flex; flex-wrap: wrap; width: 100%; }
+.al-seg button { flex: 1 1 auto; }
+.al-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.al-chip { border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-text); border-radius: 99px; padding: .2rem .65rem; font: 600 var(--fs-xs) var(--ff); cursor: pointer; }
+.al-chip:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.al-now { min-height: 1.4em; font-size: var(--fs-sm); color: var(--c-muted); margin: -.3rem 0 .9rem; }
+.al-now b { color: var(--c-text); }
+.al-err { color: var(--c-loss); font-size: var(--fs-sm); min-height: 1.2em; margin: 0 0 .5rem; }
+.al-submit { width: 100%; }
+.al-notif p { color: var(--c-muted); font-size: var(--fs-sm); }
+.al-perm { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; padding: .8rem; background: var(--c-surface-2); border-radius: var(--r-md); margin-bottom: .8rem; font-size: var(--fs-sm); }
+.al-perm .pulse { border-color: var(--c-accent); color: var(--c-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent) 25%, transparent); }
+
+.al-table td, .al-table th { vertical-align: middle; }
+.al-table td:nth-child(n+2) { white-space: nowrap; }
+.al-table tr.is-fired td { background: color-mix(in srgb, var(--c-warn) 7%, transparent); }
+.al-note { display: block; color: var(--c-muted); font-size: var(--fs-xs); font-style: italic; }
+.al-st { display: inline-block; font-size: var(--fs-xs); font-weight: 700; border-radius: 99px; padding: .05rem .5rem; }
+.al-st.on { color: var(--c-accent); border: 1px solid color-mix(in srgb, var(--c-accent) 45%, transparent); }
+.al-st.fired { color: #1b1300; background: var(--c-warn); }
+.al-act { display: flex; gap: .3rem; justify-content: flex-end; }
+.al-del { color: var(--c-loss); }

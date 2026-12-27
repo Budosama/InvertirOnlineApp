@@ -1,0 +1,232 @@
+@page
+@model InvertirOnlineApp.Pages.AlertasModel
+@using System.Text.Json
+@{
+    var criptos = InvertirOnlineApp.Services.Data.CryptoDataService.Coins.Select(c => new { c.Symbol, c.Name });
+}
+<link rel="stylesheet" href="~/css/alertas.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Alertas de precio</h1>
+        <p>Elegí un activo y un precio, y te avisamos cuando lo toque: una acción o CEDEAR, un bono, una criptomoneda o el dólar.</p>
+    </div>
+</header>
+
+<div class="al-layout">
+    <form class="panel al-form" id="alForm" autocomplete="off" novalidate>
+        <h2>Nueva alerta</h2>
+
+        <fieldset class="al-field">
+            <legend>Qué querés seguir</legend>
+            <div class="seg al-seg" role="group" id="alTipo">
+                <button type="button" data-tipo="iol" aria-pressed="true">Acción, CEDEAR o bono</button>
+                <button type="button" data-tipo="cripto" aria-pressed="false">Cripto</button>
+                <button type="button" data-tipo="dolar" aria-pressed="false">Dólar</button>
+            </div>
+        </fieldset>
+
+        <div class="al-field" data-for="iol">
+            <label for="alSym">Símbolo en IOL</label>
+            <input id="alSym" class="form-control" list="alSyms" placeholder="Por ejemplo GGAL, AAPL o AL30" maxlength="10" />
+            <datalist id="alSyms">
+                @foreach (var t in Model.Tenencias) { <option value="@t.Sym">@t.Nombre</option> }
+            </datalist>
+            @if (Model.Tenencias.Count > 0)
+            {
+                <div class="al-chips" aria-label="Tus tenencias">
+                    @foreach (var t in Model.Tenencias.Take(14)) { <button type="button" class="al-chip" data-sym="@t.Sym">@t.Sym</button> }
+                </div>
+            }
+        </div>
+        <div class="al-field" data-for="cripto" hidden>
+            <label for="alCr">Moneda</label>
+            <select id="alCr" class="form-select">
+                @foreach (var c in criptos) { <option value="@c.Symbol">@c.Name (@c.Symbol)</option> }
+            </select>
+        </div>
+        <div class="al-field" data-for="dolar" hidden>
+            <label for="alUsd">Cotización</label>
+            <select id="alUsd" class="form-select">
+                <option value="mep">Dólar MEP</option>
+                <option value="ccl">Dólar CCL</option>
+                <option value="blue">Dólar blue</option>
+                <option value="oficial">Dólar oficial</option>
+            </select>
+        </div>
+
+        <p class="al-now" id="alNow" aria-live="polite"></p>
+
+        <fieldset class="al-field">
+            <legend>Avisame cuando</legend>
+            <div class="seg al-seg" role="group" id="alCond">
+                <button type="button" data-cond="sube" aria-pressed="true"><i class="fas fa-arrow-trend-up"></i> Suba a</button>
+                <button type="button" data-cond="baja" aria-pressed="false"><i class="fas fa-arrow-trend-down"></i> Baje a</button>
+            </div>
+        </fieldset>
+        <div class="al-field">
+            <label for="alPrecio">Precio</label>
+            <input id="alPrecio" class="form-control" type="number" step="any" min="0" inputmode="decimal" placeholder="0" />
+            <div class="al-chips" id="alPct" hidden>
+                <button type="button" class="al-chip" data-pct="-10">−10 %</button>
+                <button type="button" class="al-chip" data-pct="-5">−5 %</button>
+                <button type="button" class="al-chip" data-pct="5">+5 %</button>
+                <button type="button" class="al-chip" data-pct="10">+10 %</button>
+                <button type="button" class="al-chip" data-pct="20">+20 %</button>
+            </div>
+        </div>
+        <div class="al-field">
+            <label for="alNota">Nota <small>(opcional)</small></label>
+            <input id="alNota" class="form-control" maxlength="80" placeholder="Por ejemplo: comprar 10 más" />
+        </div>
+        <p class="al-err" id="alErr" role="alert"></p>
+        <button type="submit" class="btn btn-primary al-submit">Crear alerta</button>
+    </form>
+
+    <div class="al-side">
+        <section class="panel al-notif" id="alNotif">
+            <h2>Cómo te avisamos</h2>
+            <p>Revisamos los precios cada 2 minutos mientras CapitalLoop esté abierto en alguna pestaña (puede estar en segundo plano). Cuando una alerta se cumple, aparece un aviso en la página y un número en el menú.</p>
+            <div class="al-perm">
+                <span id="alPermTxt"></span>
+                <button type="button" class="btn btn-ghost" id="alPermBtn" hidden><i class="fas fa-bell"></i> Activar notificaciones</button>
+            </div>
+            <p class="al-small">Las alertas se guardan en este navegador. Con la app cerrada no se revisan: si un precio pasa por tu objetivo y vuelve mientras está cerrada, el aviso no llega.</p>
+        </section>
+    </div>
+</div>
+
+<h2 class="section-title">Tus alertas <small class="al-small" id="alWhen"></small></h2>
+<div id="alEmpty" class="empty" hidden><strong>Todavía no tenés alertas</strong><span>Creá la primera con el formulario de arriba.</span></div>
+<div class="table-wrap" id="alWrap" hidden>
+    <table class="table al-table">
+        <thead><tr><th>Activo</th><th>Condición</th><th class="text-end">Precio actual</th><th class="text-end">Falta</th><th>Estado</th><th class="text-end"><span class="visually-hidden">Acciones</span></th></tr></thead>
+        <tbody id="alRows"></tbody>
+    </table>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const nombres = @Html.Raw(JsonSerializer.Serialize(Model.Tenencias.ToDictionary(t => t.Sym, t => new { n = t.Nombre, m = t.Moneda })));
+    const crNames = @Html.Raw(JsonSerializer.Serialize(criptos.ToDictionary(c => c.Symbol, c => c.Name)));
+    const usdNames = { mep: 'Dólar MEP', ccl: 'Dólar CCL', blue: 'Dólar blue', oficial: 'Dólar oficial' };
+    let tipo = 'iol', cond = 'sube', actual = null, actualMoneda = 'ARS';
+    const $ = id => document.getElementById(id);
+    const ar = (v, d) => v.toLocaleString('es-AR', { maximumFractionDigits: d ?? (v < 10 ? 4 : 2) });
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function seg(id, attr, set) {
+        $(id).addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+            set(b.dataset[attr]);
+        });
+    }
+    seg('alTipo', 'tipo', v => { tipo = v; document.querySelectorAll('[data-for]').forEach(el => el.hidden = el.dataset.for !== v); lookup(); });
+    seg('alCond', 'cond', v => cond = v);
+
+    function current() {
+        if (tipo === 'iol') { const s = $('alSym').value.trim().toUpperCase(); return s ? { sym: s, nombre: nombres[s]?.n || s, moneda: nombres[s]?.m || 'ARS' } : null; }
+        if (tipo === 'cripto') { const s = $('alCr').value; return { sym: s, nombre: crNames[s] || s, moneda: 'USD' }; }
+        const s = $('alUsd').value; return { sym: s, nombre: usdNames[s], moneda: 'ARS' };
+    }
+
+    let timer;
+    async function lookup() {
+        clearTimeout(timer);
+        const c = current(); actual = null;
+        $('alPct').hidden = true;
+        if (!c) { $('alNow').textContent = ''; return; }
+        $('alNow').textContent = 'Buscando el precio…';
+        timer = setTimeout(async () => {
+            try {
+                const px = await Alertas.fetchPrices([{ tipo, sym: c.sym }]);
+                const p = Alertas.priceOf({ tipo, sym: c.sym }, px);
+                if (p == null) { $('alNow').textContent = tipo === 'iol' ? `No encontramos ${c.sym} en IOL. Revisá el símbolo.` : 'No llegó el precio ahora; podés crear la alerta igual.'; return; }
+                actual = p;
+                actualMoneda = tipo === 'iol' ? (px.iol[c.sym]?.moneda || 'ARS') : c.moneda;
+                $('alNow').innerHTML = `Precio actual de <b>${esc(c.nombre)}</b>: <b>${Alertas.fmt({ tipo, moneda: actualMoneda }, p)}</b>`;
+                $('alPct').hidden = false;
+            } catch { $('alNow').textContent = 'No se pudo consultar el precio.'; }
+        }, 350);
+    }
+    $('alSym').addEventListener('input', lookup);
+    $('alCr').addEventListener('change', lookup);
+    $('alUsd').addEventListener('change', lookup);
+    document.querySelectorAll('.al-chip[data-sym]').forEach(b => b.addEventListener('click', () => { $('alSym').value = b.dataset.sym; lookup(); }));
+    $('alPct').addEventListener('click', e => {
+        const b = e.target.closest('[data-pct]'); if (!b || actual == null) return;
+        const pct = +b.dataset.pct;
+        $('alPrecio').value = +(actual * (1 + pct / 100)).toFixed(actual < 10 ? 4 : 2);
+        $('alCond').querySelector(`[data-cond="${pct > 0 ? 'sube' : 'baja'}"]`).click();
+    });
+
+    $('alForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const c = current(), precio = parseFloat($('alPrecio').value);
+        const err = t => { $('alErr').textContent = t; };
+        if (!c) return err('Elegí un activo.');
+        if (!(precio > 0)) return err('Poné el precio al que querés que te avisemos.');
+        if (actual != null && ((cond === 'sube' && precio <= actual) || (cond === 'baja' && precio >= actual)))
+            return err(`El precio actual (${ar(actual)}) ya ${cond === 'sube' ? 'está por encima' : 'está por debajo'} de ese valor. Cambiá el precio o la condición.`);
+        err('');
+        Alertas.add({ tipo, sym: c.sym, nombre: c.nombre, moneda: actualMoneda || c.moneda, cond, precio, nota: $('alNota').value.trim() || null, precioAlCrear: actual });
+        $('alPrecio').value = ''; $('alNota').value = '';
+        maybeAskPermission();
+    });
+
+    // Lista
+    function render(px) {
+        const list = Alertas.load().sort((a, b) => (!!a.disparada - !!b.disparada) || (b.creada > a.creada ? 1 : -1));
+        $('alEmpty').hidden = list.length > 0;
+        $('alWrap').hidden = list.length === 0;
+        px = px || Alertas.prices;
+        $('alRows').innerHTML = list.map(a => {
+            const p = Alertas.priceOf(a, px);
+            const falta = p != null && !a.disparada ? (a.precio / p - 1) * 100 : null;
+            const estado = a.disparada
+                ? `<span class="al-st fired">Se cumplió</span> <small class="al-small">${new Date(a.disparada.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })} a ${Alertas.fmt(a, a.disparada.precio)}</small>`
+                : '<span class="al-st on">Activa</span>';
+            return `<tr class="${a.disparada ? 'is-fired' : ''}">
+                <td><b>${esc(a.tipo === 'dolar' ? a.nombre : a.sym)}</b> ${a.tipo !== 'dolar' && a.nombre && a.nombre !== a.sym ? `<span class="al-small">${esc(a.nombre)}</span>` : ''}${a.nota ? `<small class="al-note">${esc(a.nota)}</small>` : ''}</td>
+                <td><i class="fas ${a.cond === 'sube' ? 'fa-arrow-trend-up text-success' : 'fa-arrow-trend-down text-danger'}" aria-hidden="true"></i> ${a.cond === 'sube' ? 'Suba a' : 'Baje a'} <b>${Alertas.fmt(a, a.precio)}</b></td>
+                <td class="text-end">${p != null ? Alertas.fmt(a, p) : '—'}</td>
+                <td class="text-end">${falta != null ? (falta > 0 ? '+' : '−') + ar(Math.abs(falta), 1) + ' %' : '—'}</td>
+                <td>${estado}</td>
+                <td class="text-end"><div class="al-act">${a.disparada ? `<button type="button" class="btn btn-ghost btn-sm" data-rearm="${a.id}">Reactivar</button>` : ''}<button type="button" class="btn btn-ghost btn-sm al-del" data-del="${a.id}" aria-label="Borrar alerta de ${esc(a.sym)}"><i class="fas fa-trash"></i></button></div></td>
+            </tr>`;
+        }).join('');
+        if (px?.asOf) $('alWhen').textContent = 'precios de las ' + new Date(px.asOf).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+    $('alRows').addEventListener('click', e => {
+        const d = e.target.closest('[data-del]'), r = e.target.closest('[data-rearm]');
+        if (d) Alertas.remove(d.dataset.del);
+        if (r) Alertas.rearm(r.dataset.rearm);
+    });
+    document.addEventListener('alertas:change', () => render());
+    document.addEventListener('alertas:precios', e => render(e.detail));
+
+    // Permiso de notificaciones
+    function perm() {
+        const t = $('alPermTxt'), b = $('alPermBtn');
+        if (!('Notification' in window)) { t.textContent = 'Este navegador no permite notificaciones: vas a ver el aviso dentro de la página.'; b.hidden = true; return; }
+        const p = Notification.permission;
+        t.innerHTML = p === 'granted' ? '<i class="fas fa-check text-success"></i> Notificaciones del sistema activadas.'
+            : p === 'denied' ? 'Bloqueaste las notificaciones para este sitio. Podés habilitarlas desde el candado de la barra de direcciones.'
+            : 'También te podemos mandar una notificación del sistema, aunque estés en otra ventana.';
+        b.hidden = p !== 'default';
+    }
+    function maybeAskPermission() { if ('Notification' in window && Notification.permission === 'default') $('alPermBtn').classList.add('pulse'); }
+    $('alPermBtn').addEventListener('click', async () => { try { await Notification.requestPermission(); } catch { } perm(); });
+    perm();
+
+    Alertas.markSeen();
+    render();
+    // Precios para la tabla aunque no haya alertas activas
+    const all = Alertas.load();
+    if (all.length) Alertas.fetchPrices(all).then(render).catch(() => { });
+    Alertas.check(true);
+})();
+</script>
+}

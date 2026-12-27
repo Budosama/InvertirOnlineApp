@@ -26,6 +26,9 @@ builder.Services.AddHttpClient<EconomiaService>(c => c.Timeout = TimeSpan.FromSe
 builder.Services.AddHttpClient<LetrasService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<FciService>(c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHttpClient<CryptoDataService>(c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHttpClient<DividendService>(c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddScoped<BondQuotesService>();
+builder.Services.AddScoped<PriceLookupService>();
 builder.Services.AddHttpClient<NewsService>(c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<TranslationService>(c => c.Timeout = TimeSpan.FromSeconds(6));
 builder.Services.AddTransient<BonosService>();
@@ -193,6 +196,14 @@ app.MapGet("/api/mercado", async (MarketQuotesService q) =>
         asOf = s.AsOfUtc,
         stale = s.Stale,
     });
+});
+
+// Precios en vivo para las alertas (se piden desde el navegador cada pocos minutos).
+// ?iol=GGAL,AAPL&cripto=BTC,ETH  — el dólar va siempre.
+app.MapGet("/api/precios", async (HttpContext ctx, PriceLookupService prices, string? iol, string? cripto) =>
+{
+    var r = await prices.GetAsync(ctx, iol, cripto);
+    return Results.Json(r);
 });
 
 app.Run();

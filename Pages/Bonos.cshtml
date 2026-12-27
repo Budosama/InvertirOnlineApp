@@ -1,0 +1,249 @@
+@page
+@model InvertirOnlineApp.Pages.BonosModel
+@{
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string N(decimal? v, string f = "0.00") => v is decimal d ? d.ToString(f, ar) : "—";
+    string P(decimal? v, string f = "0.00") => v is decimal d ? d.ToString(f, ar) + " %" : "—";
+    string Cl(decimal? v) => v is decimal d ? (d >= 0 ? "text-success" : "text-danger") : "";
+    var ok = Model.Filas.Where(f => f.R.Tir != null).ToList();
+}
+<link rel="stylesheet" href="~/css/bonos.css" asp-append-version="true" />
+
+@if (Model.BonoSel == null)
+{
+    <header class="page-head">
+        <div>
+            <h1>Bonos en dólares</h1>
+            <p>Bonares (ley argentina) y Globales (ley Nueva York) del canje 2020: cuánto rinden por año si los tenés hasta el final (TIR), cuánto se mueven si cambia el riesgo país (duration) y cuándo pagan.</p>
+            <p class="pf-fresh">
+                @(Model.AsOf is DateTime a ? $"Precios de IOL en dólares MEP, de las {a:HH:mm} del {a:dd/MM}{(Model.Stale ? " (últimos guardados)" : "")}. " : "")Liquidación @Model.Liquidacion.ToString("dd/MM/yyyy").
+            </p>
+        </div>
+    </header>
+
+    @if (Model.Filas.Count == 0)
+    {
+        <div class="empty"><strong>No llegaron los precios de los bonos</strong><span>IOL no respondió con el panel de títulos públicos. Recargá en unos minutos; si sigue igual, cerrá sesión y volvé a entrar.</span></div>
+    }
+    else
+    {
+        <section class="bn-top">
+            <div class="panel bn-curve">
+                <h2>Curva de rendimientos</h2>
+                <p class="bn-sub">Cada punto es un bono: más a la derecha, más largo y más sensible al riesgo país.</p>
+                @{
+                    var pts = ok.Where(f => f.R.DurationMod != null).ToList();
+                    if (pts.Count > 1)
+                    {
+                        double W = 640, H = 300, L = 44, Rm = 16, T = 16, B = 34;
+                        double xMax = Math.Ceiling((double)pts.Max(p => p.R.DurationMod!.Value) + 0.5);
+                        double yMin = Math.Floor((double)pts.Min(p => p.R.Tir!.Value) - 1), yMax = Math.Ceiling((double)pts.Max(p => p.R.Tir!.Value) + 1);
+                        double X(decimal v) => L + (double)v / xMax * (W - L - Rm);
+                        double Y(decimal v) => T + (yMax - (double)v) / (yMax - yMin) * (H - T - B);
+                        string F(double v) => v.ToString("0.#", inv);
+                        <svg viewBox="0 0 @W @H" class="bn-svg" role="img" aria-label="TIR de cada bono según su duration">
+                            @for (var y = yMin; y <= yMax; y += (yMax - yMin) > 8 ? 2 : 1)
+                            {
+                                <line x1="@F(L)" x2="@F(W - Rm)" y1="@F(Y((decimal)y))" y2="@F(Y((decimal)y))" class="g" />
+                                @Html.Raw($"<text x=\"{F(L - 6)}\" y=\"{F(Y((decimal)y) + 4)}\" class=\"ax\" text-anchor=\"end\">{y.ToString("0", ar)} %</text>")
+                            }
+                            @for (var x = 0; x <= xMax; x += xMax > 8 ? 2 : 1)
+                            {
+                                @Html.Raw($"<text x=\"{F(X(x))}\" y=\"{F(H - B + 18)}\" class=\"ax\" text-anchor=\"middle\">{x}</text>")
+                            }
+                            @Html.Raw($"<text x=\"{F(W - Rm)}\" y=\"{F(H - 4)}\" class=\"ax\" text-anchor=\"end\">duration (años)</text>")
+                            @foreach (var fam in new[] { ("al", pts.Where(p => !p.R.Bond.Global)), ("gd", pts.Where(p => p.R.Bond.Global)) })
+                            {
+                                var line = string.Join(" ", fam.Item2.OrderBy(p => p.R.DurationMod).Select(p => $"{F(X(p.R.DurationMod!.Value))},{F(Y(p.R.Tir!.Value))}"));
+                                <polyline points="@line" class="ln @fam.Item1" />
+                                var ord = fam.Item2.OrderBy(p => p.R.DurationMod).ToList();
+                                for (int k = 0; k < ord.Count; k++)
+                                {
+                                    var p = ord[k];
+                                    var cx = X(p.R.DurationMod!.Value); var cy = Y(p.R.Tir!.Value);
+                                    // Si el vecino está muy cerca, las etiquetas se abren hacia los costados
+                                    bool nearNext = k + 1 < ord.Count && X(ord[k + 1].R.DurationMod!.Value) - cx < 38;
+                                    bool nearPrev = k > 0 && cx - X(ord[k - 1].R.DurationMod!.Value) < 38;
+                                    var anchor = nearNext ? "end" : nearPrev ? "start" : "middle";
+                                    var lx = nearNext ? cx - 3 : nearPrev ? cx + 3 : cx;
+                                    <a href="/Bonos?t=@p.R.Bond.Ticker">
+                                        <circle cx="@F(cx)" cy="@F(cy)" r="5" class="pt @fam.Item1"><title>@p.R.Bond.Ticker: TIR @P(p.R.Tir), duration @N(p.R.DurationMod)</title></circle>
+                                        @Html.Raw($"<text x=\"{F(lx)}\" y=\"{F(fam.Item1 == "al" ? cy - 10 : cy + 17)}\" class=\"lb\" text-anchor=\"{anchor}\">{p.R.Bond.Ticker}</text>")
+                                    </a>
+                                }
+                            }
+                        </svg>
+                        <ul class="bn-legend"><li><i class="al"></i>Bonares (ley argentina)</li><li><i class="gd"></i>Globales (ley Nueva York)</li></ul>
+                    }
+                }
+            </div>
+            <div class="panel bn-pairs">
+                <h2>Ley Nueva York vs ley argentina</h2>
+                <p class="bn-sub">Mismo pago, distinta jurisdicción. Los Globales suelen rendir un poco menos porque se consideran más protegidos ante una reestructuración.</p>
+                <table class="table table-sm">
+                    <thead><tr><th>Par</th><th class="text-end">TIR AL</th><th class="text-end">TIR GD</th><th class="text-end">Dif.</th></tr></thead>
+                    <tbody>
+                    @foreach (var al in ok.Where(f => !f.R.Bond.Global))
+                    {
+                        var gd = ok.FirstOrDefault(f => f.R.Bond.Ticker == al.R.Bond.Par);
+                        if (gd.R == null) continue;
+                        var dif = al.R.Tir - gd.R.Tir;
+                        <tr><td>@al.R.Bond.Ticker / @gd.R.Bond.Ticker</td><td class="text-end">@P(al.R.Tir, "0.0")</td><td class="text-end">@P(gd.R.Tir, "0.0")</td><td class="text-end">@(dif >= 0 ? "+" : "−")@N(Math.Abs(dif ?? 0), "0.0") pts</td></tr>
+                    }
+                    </tbody>
+                </table>
+                <p class="bn-sub">Si la diferencia es grande, el Bonar paga más por el mismo flujo; si es chica o negativa, conviene el Global.</p>
+            </div>
+        </section>
+
+        <div class="table-wrap">
+            <table class="table bn-table">
+                <thead>
+                    <tr>
+                        <th>Bono</th>
+                        <th class="text-end" title="Dólares MEP por cada 100 nominales">Precio US$</th>
+                        <th class="text-end">Var. día</th>
+                        <th class="text-end" title="Tasa interna de retorno efectiva anual, si lo tenés hasta el vencimiento y cobrás todos los pagos">TIR</th>
+                        <th class="text-end" title="Duration modificada: cuánto cambia el precio (en %) si la TIR sube o baja 1 punto">Duration</th>
+                        <th class="text-end" title="Precio dividido el valor técnico (capital que falta pagar más intereses corridos)">Paridad</th>
+                        <th class="text-end" title="Cupón anual vigente sobre el capital residual">Cupón</th>
+                        <th class="text-end" title="Lo que falta devolver del capital original">Residual</th>
+                        <th>Próximo pago</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var (r, q) in Model.Filas.OrderBy(f => f.R.Bond.Global).ThenBy(f => f.R.Bond.Vencimiento))
+                {
+                    <tr>
+                        <td>
+                            <a href="/Bonos?t=@r.Bond.Ticker"><b>@r.Bond.Ticker</b></a> <span class="bn-muted">@r.Bond.Nombre</span>
+                            @if (Model.EnCartera.Contains(r.Bond.Ticker)) { <span class="bn-own">en tu cartera</span> }
+                        </td>
+                        <td class="text-end" data-sort-value="@r.Precio.ToString(inv)">@N(r.Precio)@(q.Convertido ? "*" : "")</td>
+                        <td class="text-end @Cl(q.Variacion)" data-sort-value="@((q.Variacion ?? 0).ToString(inv))">@(q.Variacion is decimal v ? (v > 0 ? "+" : "") + v.ToString("0.00", ar) + " %" : "—")</td>
+                        <td class="text-end" data-sort-value="@((r.Tir ?? -99).ToString(inv))"><b>@P(r.Tir)</b></td>
+                        <td class="text-end" data-sort-value="@((r.DurationMod ?? 0).ToString(inv))">@N(r.DurationMod)</td>
+                        <td class="text-end" data-sort-value="@r.Paridad.ToString(inv)">@P(r.Paridad, "0.0")</td>
+                        <td class="text-end">@P(r.CuponActual, "0.###")</td>
+                        <td class="text-end">@P(r.Residual, "0.##")</td>
+                        <td data-sort-value="@(r.Proximo?.Fecha.ToString("yyyyMMdd"))">@if (r.Proximo is { } px) {<span>@px.Fecha.ToString("dd/MM/yy") <small class="bn-muted">US$ @N(px.Total, "0.###")</small></span>}</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="field-hint">
+            Todo por cada 100 nominales originales. Los pagos son el 9 de enero y el 9 de julio.
+            @if (Model.Filas.Any(f => f.Q.Convertido)) { <span>* Precio en pesos de IOL pasado a dólares con el MEP: no llegó la especie en dólares.</span> }
+            @if (Model.SinPrecio.Count > 0) { <span>Sin precio hoy: @string.Join(", ", Model.SinPrecio.Select(b => b.Ticker)).</span> }
+        </p>
+
+        <section class="bn-explain">
+            <div><h3>TIR</h3><p>El rendimiento anual en dólares si comprás hoy, lo tenés hasta el vencimiento y reinvertís los pagos a la misma tasa. Si Argentina no paga, no se cumple: por eso la TIR alta es también una medida de riesgo.</p></div>
+            <div><h3>Duration</h3><p>Cuánto sube o baja el precio, en %, si la TIR baja o sube un punto. Con duration 5, si el riesgo país baja y la TIR cae 1 punto, el bono sube cerca de 5 %.</p></div>
+            <div><h3>¿Cuál elegir?</h3><p>Los cortos (29 y 30) se mueven menos y devuelven capital rápido. Los largos (35, 38, 41, 46) pagan más cupón y ganan más si baja el riesgo país, pero caen más si sube.</p></div>
+        </section>
+    }
+}
+else
+{
+    var b = Model.BonoSel;
+    <div class="bn-back"><a href="/Bonos"><i class="fas fa-arrow-left"></i> Todos los bonos</a></div>
+    <header class="page-head">
+        <div>
+            <h1>@b.Ticker <small class="bn-h-sub">@b.Nombre, @(b.Global ? "ley de Nueva York" : "ley argentina")</small></h1>
+            <p>Vence el @b.Vencimiento.ToString("dd/MM/yyyy"). @(b.Par != "" ? $"Tiene el mismo flujo que el {b.Par}." : "No tiene par en ley argentina.")</p>
+        </div>
+    </header>
+    var flujosAll = InvertirOnlineApp.Services.Analysis.BondCatalog.Flujos(b).Where(f => f.Fecha > Model.Liquidacion).ToList();
+    @if (Model.Detalle is { } d)
+    {
+        var r = d.R;
+        <section class="stat-row bn-stats">
+            <div><span class="k">Precio (US$ por 100)</span><span class="v">@N(r.Precio)</span></div>
+            <div><span class="k">TIR</span><span class="v">@P(r.Tir)</span></div>
+            <div><span class="k">Duration modificada</span><span class="v">@N(r.DurationMod) años</span></div>
+            <div><span class="k">Paridad</span><span class="v">@P(r.Paridad, "0.0")</span></div>
+            <div><span class="k">Valor técnico</span><span class="v">@N(r.ValorTecnico)</span></div>
+            <div><span class="k">Intereses corridos</span><span class="v">@N(r.Intereses, "0.000")</span></div>
+            <div><span class="k">Renta de los próximos 12 meses</span><span class="v">@P(r.RentaCorriente)</span></div>
+            <div><span class="k">Vida promedio</span><span class="v">@N(r.VidaPromedio) años</span></div>
+        </section>
+    }
+    else
+    {
+        <div class="notice info"><i class="fas fa-circle-info"></i><span>No hay precio de @b.Ticker ahora. Igual podés ver el flujo de fondos y calcular la TIR con el precio que quieras.</span></div>
+    }
+
+    <div class="bn-detail">
+        <section class="panel bn-sim" id="bnSim" data-liq="@Model.Liquidacion.ToString("yyyy-MM-dd")"
+                 data-flows="@string.Join(";", flujosAll.Select(f => f.Fecha.ToString("yyyy-MM-dd") + "|" + f.Total.ToString(inv)))">
+            <h2>Simulador</h2>
+            <label for="bnPrecio">Precio (US$ por cada 100 nominales)</label>
+            <input id="bnPrecio" class="form-control" type="number" step="0.01" min="1" value="@((Model.Detalle?.R.Precio ?? 60m).ToString(inv))" inputmode="decimal" />
+            <label for="bnMonto">Si invierto (US$)</label>
+            <input id="bnMonto" class="form-control" type="number" step="100" min="0" value="1000" inputmode="decimal" />
+            <dl class="bn-out">
+                <div><dt>TIR a ese precio</dt><dd id="bnTir">—</dd></div>
+                <div><dt>Nominales que comprás</dt><dd id="bnVn">—</dd></div>
+                <div><dt>Cobrás en total hasta el vencimiento</dt><dd id="bnTot">—</dd></div>
+            </dl>
+            <p class="field-hint">Antes de comisiones. Los nominales se compran de a 1. Precio con intereses corridos incluidos, como cotiza en BYMA.</p>
+        </section>
+
+        <section class="panel bn-flows">
+            <h2>Flujo de fondos <small>por cada 100 nominales originales</small></h2>
+            <div class="table-wrap bn-flows-wrap">
+                <table class="table table-sm">
+                    <thead><tr><th>Fecha</th><th class="text-end">Renta</th><th class="text-end">Amortización</th><th class="text-end">Total</th><th class="text-end">Tu cobro</th><th class="text-end">Residual</th></tr></thead>
+                    <tbody>
+                    @foreach (var f in flujosAll)
+                    {
+                        <tr>
+                            <td>@f.Fecha.ToString("dd/MM/yyyy")</td>
+                            <td class="text-end">@N(f.Renta, "0.0000")</td>
+                            <td class="text-end">@(f.Amortizacion > 0 ? N(f.Amortizacion, "0.0000") : "—")</td>
+                            <td class="text-end"><b>@N(f.Total, "0.0000")</b></td>
+                            <td class="text-end bn-yours" data-total="@f.Total.ToString(inv)">—</td>
+                            <td class="text-end bn-muted">@N(f.ResidualAntes - f.Amortizacion, "0.##")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <p class="field-hint">Cronograma de las condiciones de emisión (Decreto 701/2020): cupón step-up sobre el capital residual, pagado cada seis meses.</p>
+        </section>
+    </div>
+}
+<p class="page-foot">Cálculos propios con el cronograma oficial y los precios de IOL. No es una recomendación de inversión. Los bonos argentinos tienen riesgo de default.</p>
+
+@section Scripts {
+    @if (Model.BonoSel != null)
+    {
+        <script>
+            (function () {
+                const box = document.getElementById('bnSim');
+                const liq = new Date(box.dataset.liq + 'T00:00:00');
+                const flows = box.dataset.flows.split(';').filter(Boolean).map(s => { const [d, v] = s.split('|'); return { t: (new Date(d + 'T00:00:00') - liq) / 864e5 / 365, v: +v }; });
+                const total = flows.reduce((a, f) => a + f.v, 0);
+                const pv = y => flows.reduce((a, f) => a + f.v / Math.pow(1 + y, f.t), 0);
+                const nf = (v, d = 2) => v.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+                const pr = document.getElementById('bnPrecio'), mo = document.getElementById('bnMonto');
+                function calc() {
+                    const p = +pr.value, m = +mo.value;
+                    let lo = -0.5, hi = 3;
+                    if (p > 0 && pv(lo) > p && pv(hi) < p) {
+                        for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (pv(mid) > p) lo = mid; else hi = mid; }
+                        document.getElementById('bnTir').textContent = nf((lo + hi) / 2 * 100) + ' %';
+                    } else document.getElementById('bnTir').textContent = '—';
+                    const vn = p > 0 ? Math.floor(m / p * 100) : 0;
+                    document.getElementById('bnVn').textContent = vn.toLocaleString('es-AR');
+                    document.getElementById('bnTot').textContent = 'US$ ' + nf(total * vn / 100);
+                    document.querySelectorAll('.bn-yours').forEach(td => td.textContent = vn ? 'US$ ' + nf(+td.dataset.total * vn / 100) : '—');
+                }
+                pr.addEventListener('input', calc); mo.addEventListener('input', calc); calc();
+            })();
+        </script>
+    }
+}

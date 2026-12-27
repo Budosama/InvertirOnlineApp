@@ -1,0 +1,31 @@
+/* Historial del portafolio */
+.hs-small { font-size: var(--fs-xs); color: var(--c-muted); }
+.hs-start { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(14rem, 1fr); gap: 2rem; align-items: center; background: var(--c-surface); border: 1px dashed var(--c-line-strong); border-radius: var(--r-lg); padding: 1.6rem 1.8rem; margin-bottom: 1.5rem; }
+.hs-start h2 { font-size: 1.25rem; font-weight: 750; margin: 0 0 .5rem; }
+.hs-start p { color: var(--c-muted); max-width: 62ch; }
+.hs-start dl { margin: 0; display: grid; gap: .5rem; }
+.hs-start dl > div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--c-line); padding-bottom: .4rem; }
+.hs-start dt { font-weight: 500; color: var(--c-muted); font-size: var(--fs-sm); }
+.hs-start dd { margin: 0; font-weight: 700; }
+@media (max-width: 767.98px) { .hs-start { grid-template-columns: 1fr; gap: 1rem; } }
+
+.hs-tools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
+.hs-count { margin-left: auto; }
+.hs-stats { margin-bottom: 1rem; }
+.hs-stats small { font-size: var(--fs-xs); color: var(--c-muted); font-weight: 400; }
+.hs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 991.98px) { .hs-grid { grid-template-columns: 1fr; } }
+.hs-grid h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .6rem; }
+.hs-grid h2 small { color: var(--c-muted); font-weight: 400; font-size: var(--fs-xs); margin-left: .3rem; }
+.hs-chart { height: 280px; }
+.hs-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; list-style: none; padding: 0; margin: .5rem 0 0; font-size: var(--fs-xs); color: var(--c-muted); }
+.hs-legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.hs-legend i { width: 14px; height: 2px; background: var(--c); }
+.hs-legend li.dash i { background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 5px); }
+
+.hs-backup { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--c-line); }
+.hs-backup h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .3rem; }
+.hs-backup p { color: var(--c-muted); font-size: var(--fs-sm); margin: 0 0 .7rem; }
+.hs-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.hs-import { cursor: pointer; margin: 0; }
+.hs-del { color: var(--c-loss); }

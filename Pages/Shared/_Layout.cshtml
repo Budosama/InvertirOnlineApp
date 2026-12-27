@@ -19,6 +19,7 @@
     </script>
     <meta name="description" content="Tu cuenta de InvertirOnline con análisis técnico y fundamental, comparada contra el plazo fijo." />
     <meta name="theme-color" content="#17223a" />
+    <meta name="cl-user" content="@InvertirOnlineApp.Services.Data.PortfolioSource.UserKey(Context)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/lib/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -47,7 +48,10 @@
             <nav class="rail-nav">
                 <a class="rail-link" href="/Home" aria-current="@Cur("/Home")"><i class="fas fa-house"></i>Inicio</a>
                 <a class="rail-link" href="/MiPortafolio" aria-current="@Cur("/MiPortafolio")"><i class="fas fa-wallet"></i>Mi portafolio</a>
+                <a class="rail-link" href="/Historial" aria-current="@Cur("/Historial")"><i class="fas fa-chart-area"></i>Historial</a>
+                <a class="rail-link" href="/Dividendos" aria-current="@Cur("/Dividendos")"><i class="fas fa-calendar-check"></i>Calendario de cobros</a>
                 <a class="rail-link" href="/Noticias" aria-current="@Cur("/Noticias")"><i class="fas fa-newspaper"></i>Noticias</a>
+                <a class="rail-link" href="/Alertas" aria-current="@Cur("/Alertas")"><i class="fas fa-bell"></i>Alertas <span class="rail-badge" data-alert-badge hidden></span></a>
                 <a class="rail-link" href="/Perfil" aria-current="@Cur("/Perfil")"><i class="fas fa-user-check"></i>Mi perfil</a>
 
                 <div class="rail-group">Análisis</div>
@@ -58,6 +62,7 @@
 
                 <div class="rail-group">Tasas y macro</div>
                 <a class="rail-link" href="/Letras" aria-current="@Cur("/Letras")"><i class="fas fa-file-invoice-dollar"></i>LECAPs y BONCAPs</a>
+                <a class="rail-link" href="/Bonos" aria-current="@Cur("/Bonos")"><i class="fas fa-scroll"></i>Bonos en dólares</a>
                 <a class="rail-link" href="/Fondos" aria-current="@Cur("/Fondos")"><i class="fas fa-piggy-bank"></i>Fondos y cauciones</a>
                 <a class="rail-link" href="/TasasPlazosFijos" aria-current="@Cur("/TasasPlazosFijos")"><i class="fas fa-percent"></i>Tasas de bancos</a>
                 <a class="rail-link" href="/PlazoFijoCompuesto" aria-current="@Cur("/PlazoFijoCompuesto")"><i class="fas fa-calculator"></i>Plazo fijo compuesto</a>
@@ -94,6 +99,7 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/alertas.js" asp-append-version="true"></script>
 
     @await RenderSectionAsync("Scripts", required: false)
 </body>

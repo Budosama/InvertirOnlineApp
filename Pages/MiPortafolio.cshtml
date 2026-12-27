@@ -308,6 +308,10 @@
             <span>@Model.Actualizado.ToString("dd/MM/yyyy HH:mm")</span>
         </div>
 
+        @if (Model.UsdSinConvertir.Count == 0)
+        {
+        <div id="histSnap" hidden data-user="@InvertirOnlineApp.Services.Data.PortfolioSource.UserKey(HttpContext)" data-v="@Raw(sumatoriaValorizado)" data-c="@Raw(totalInvertido)" data-m="@Raw(Model.Mep)"></div>
+        }
         <div class="stat-row">
             <div><span class="k">Total invertido</span><span class="v ocultable" data-ars="@Raw(totalInvertido)" data-dec="2">@totalInvertido?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
             <div><span class="k">Saldo total</span><span class="v ocultable" data-ars="@Raw(sumatoriaValorizado)" data-dec="2">@sumatoriaValorizado?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</span></div>
@@ -621,6 +625,8 @@ else if (string.IsNullOrEmpty(Model.IolError))
 
 
 @section Scripts {
+<script src="~/js/historial.js" asp-append-version="true"></script>
+<script>Historial.saveFrom(document.getElementById('histSnap'));</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="~/js/graficos.js" asp-append-version="true"></script>
 <script>

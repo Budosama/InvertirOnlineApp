@@ -46,6 +46,23 @@ namespace InvertirOnlineApp.Services.Data
             return (r.Value ?? new List<Candle>(), r.Value is { Count: > 300 } ? "Kraken" : "Coinbase", r.Stale);
         }
 
+        /// <summary>Último precio (para alertas): ticker de Coinbase guardado 1 minuto; si falla, el último cierre diario.</summary>
+        public async Task<decimal?> GetLastAsync(Coin coin)
+        {
+            var r = await _cache.GetOrCreateAsync($"crypto_last_{coin.Symbol}", TimeSpan.FromMinutes(1), async () =>
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(await _http.GetStringAsync($"https://api.exchange.coinbase.com/products/{coin.Coinbase}/ticker"));
+                    return doc.RootElement.TryGetProperty("price", out var p) ? (decimal?)D(p) : null;
+                }
+                catch (Exception ex) { _log.LogInformation("Ticker de {Coin}: {Msg}", coin.Symbol, ex.Message); return null; }
+            });
+            if (r.Value is > 0) return r.Value;
+            var d = _cache.Peek<List<Candle>>($"crypto_d1_{coin.Symbol}").Value;
+            return d is { Count: > 0 } ? d[^1].Close : null;
+        }
+
         private async Task<List<Candle>?> KrakenAsync(Coin coin)
         {
             try

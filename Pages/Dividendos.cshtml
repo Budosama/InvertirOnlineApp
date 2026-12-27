@@ -1,0 +1,148 @@
+@page
+@model InvertirOnlineApp.Pages.DividendosModel
+@{
+    var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string M(string moneda, decimal v) => (moneda == "ARS" ? "$ " : "US$ ") + v.ToString(v >= 1000 ? "#,##0" : "#,##0.00", ar);
+    string Fr(int f) => f switch { 12 => "Mensual", 4 => "Trimestral", 2 => "Semestral", 1 => "Anual", _ => "Irregular" };
+    var hoy = InvertirOnlineApp.Services.Clock.ArgentinaNow.Date;
+    var usdAnual = Model.Calendario.Where(e => e.Moneda == "USD").Sum(e => InvertirOnlineApp.Pages.DividendosModel.Neto(e.Tipo, e.Monto));
+    var arsAnual = Model.Calendario.Where(e => e.Moneda == "ARS").Sum(e => e.Monto);
+    var proximo = Model.Calendario.FirstOrDefault();
+    var meses = Enumerable.Range(0, 12).Select(i => new DateTime(hoy.Year, hoy.Month, 1).AddMonths(i)).ToList();
+    var maxMes = meses.Select(m => Model.Calendario.Where(e => e.Fecha.Year == m.Year && e.Fecha.Month == m.Month)
+        .Sum(e => (e.Moneda == "USD" ? InvertirOnlineApp.Pages.DividendosModel.Neto(e.Tipo, e.Monto) : e.Monto / (Model.Mep ?? 1500m)))).DefaultIfEmpty(0).Max();
+}
+<link rel="stylesheet" href="~/css/dividendos.css" asp-append-version="true" />
+
+<header class="page-head">
+    <div>
+        <h1>Calendario de cobros</h1>
+        <p>Lo que van a pagar tus tenencias en los próximos 12 meses: dividendos de CEDEARs y acciones, y renta y amortización de bonos. Las fechas ya anunciadas se marcan; el resto se estima con el ritmo de pagos de cada empresa.</p>
+    </div>
+</header>
+
+@if (Model.SinCartera)
+{
+    <div class="empty"><strong>No hay tenencias para analizar</strong><span>Cuando tengas CEDEARs, acciones o bonos en IOL, acá vas a ver cuándo y cuánto te pagan.</span></div>
+}
+else
+{
+    <section class="dv-summary">
+        <div>
+            <span class="k">Cobros en dólares, próximos 12 meses</span>
+            <b>@M("USD", usdAnual)</b>
+            <small>Neto de la retención de EE.UU. en CEDEARs@(Model.Mep is decimal mp ? $"; ≈ $ {(usdAnual * mp).ToString("#,##0", ar)}" : "")</small>
+        </div>
+        <div>
+            <span class="k">Cobros en pesos, próximos 12 meses</span>
+            <b>@M("ARS", arsAnual)</b>
+            <small>Dividendos de acciones argentinas</small>
+        </div>
+        <div>
+            <span class="k">Próximo cobro</span>
+            @if (proximo != null)
+            {
+                <b>@proximo.Simbolo, @proximo.Fecha.ToString("dd/MM")</b>
+                <small>@M(proximo.Moneda, InvertirOnlineApp.Pages.DividendosModel.Neto(proximo.Tipo, proximo.Monto))@(proximo.Estimado ? ", estimado" : "")</small>
+            }
+            else { <b>—</b><small>Sin cobros previstos</small> }
+        </div>
+    </section>
+
+    <h2 class="section-title">Mes a mes</h2>
+    <section class="dv-months" aria-label="Cobros por mes">
+        @foreach (var m in meses)
+        {
+            var ev = Model.Calendario.Where(e => e.Fecha.Year == m.Year && e.Fecha.Month == m.Month).ToList();
+            var tot = ev.Sum(e => e.Moneda == "USD" ? InvertirOnlineApp.Pages.DividendosModel.Neto(e.Tipo, e.Monto) : e.Monto / (Model.Mep ?? 1500m));
+            <article class="dv-m @(ev.Count == 0 ? "empty-m" : "")">
+                <header>
+                    <h3>@m.ToString("MMM yyyy", ar)</h3>
+                    <span class="dv-bar" style="--w:@((maxMes > 0 ? tot / maxMes * 100 : 0).ToString("0", inv))%"></span>
+                </header>
+                @if (ev.Count == 0)
+                {
+                    <p class="dv-none">Sin cobros</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var e in ev)
+                        {
+                            <li class="@e.Tipo @(e.Estimado ? "est" : "")" title="@e.Detalle">
+                                <span class="d">@e.Fecha.ToString("dd")</span>
+                                <b>@e.Simbolo</b>
+                                <span class="a">@M(e.Moneda, InvertirOnlineApp.Pages.DividendosModel.Neto(e.Tipo, e.Monto))</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </article>
+        }
+    </section>
+    <ul class="dv-legend">
+        <li><i class="cedear"></i>CEDEAR</li><li><i class="accion"></i>Acción argentina</li><li><i class="bono"></i>Bono</li>
+        <li class="est-l"><i></i>Fecha estimada</li>
+    </ul>
+
+    <h2 class="section-title">Por tenencia</h2>
+    @if (Model.Filas.Count == 0)
+    {
+        <div class="empty"><strong>Ninguna de tus tenencias paga dividendos o renta</strong><span>@(Model.SinDatos > 0 ? "Para algunas no llegaron los datos; recargá en un rato." : "Las empresas que tenés reinvierten las ganancias en vez de repartirlas.")</span></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table dv-table">
+                <thead>
+                    <tr>
+                        <th>Activo</th>
+                        <th>Frecuencia</th>
+                        <th class="text-end" title="Dividendo de los últimos 12 meses sobre el precio actual">Rendimiento</th>
+                        <th>Próxima fecha</th>
+                        <th class="text-end" title="Lo que te toca por tu tenencia actual">Próximo cobro</th>
+                        <th class="text-end">En 12 meses</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in Model.Filas)
+                    {
+                        var i = f.Info;
+                        <tr>
+                            <td>
+                                <b>@f.Simbolo</b> <span class="dv-muted">@f.Nombre</span>
+                                <small class="dv-sub">
+                                    @if (f.Tipo == "bono") { @($"{f.Unidades.ToString("#,##0", ar)} nominales. {f.Nota}") }
+                                    else if (i != null && i.Historial.Count > 0) { var ult = i.Historial.FirstOrDefault(h => h.Ex <= hoy) ?? i.Historial.First(); @($"Último: {ult.Monto.ToString("0.####", ar)} {i.Moneda} por acción, ex {ult.Ex:dd/MM/yy}") }
+                                </small>
+                            </td>
+                            <td>@(f.Tipo == "bono" ? "Semestral" : Fr(i?.Frecuencia ?? 0))</td>
+                            <td class="text-end" data-sort-value="@((f.Rendimiento ?? 0).ToString(inv))">@(f.Rendimiento is decimal r ? r.ToString("0.00", ar) + " %" : "—")</td>
+                            <td data-sort-value="@(f.ProximaFecha?.ToString("yyyyMMdd") ?? "99999999")">
+                                @if (f.ProximaFecha is DateTime pf)
+                                {
+                                    @pf.ToString("dd/MM/yyyy") @if (f.ProximoEstimado) { <span class="dv-est">estimada</span> } else if (f.Tipo != "bono") { <span class="dv-ok">anunciada</span> }
+                                }
+                                else { <span class="dv-muted">—</span> }
+                            </td>
+                            <td class="text-end" data-sort-value="@((f.ProximoCobro ?? 0).ToString(inv))">@(f.ProximoCobro is decimal pc ? M(f.Moneda, InvertirOnlineApp.Pages.DividendosModel.Neto(f.Tipo, pc)) : "—")</td>
+                            <td class="text-end" data-sort-value="@f.CobroAnual.ToString(inv)"><b>@M(f.Moneda, InvertirOnlineApp.Pages.DividendosModel.Neto(f.Tipo, f.CobroAnual))</b></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.SinDividendos.Count > 0)
+    {
+        <p class="field-hint">No pagan dividendos (o no llegaron los datos): @string.Join(", ", Model.SinDividendos.Select(s => s.Simbolo)).</p>
+    }
+
+    <section class="dv-notes">
+        <div><h3>Fecha ex</h3><p>Para cobrar un dividendo tenés que tener el CEDEAR o la acción el día hábil anterior a la fecha ex. Si comprás ese día o después, el próximo pago no te toca.</p></div>
+        <div><h3>CEDEARs</h3><p>El dividendo se paga en dólares, proporcional a tu tenencia, con el 30 % de retención de EE.UU. ya descontado. Los montos de esta página son netos de esa retención. Puede llegar varios días después de la fecha de pago en EE.UU.</p></div>
+        <div><h3>Montos</h3><p>Se calculan con tu tenencia de hoy y el último dividendo pagado. Si la empresa sube o baja el dividendo, o vos comprás o vendés, el cobro cambia.</p></div>
+    </section>
+}
+<p class="page-foot">Datos de dividendos de Yahoo Finance y Nasdaq. Información general, no es una recomendación de inversión.</p>

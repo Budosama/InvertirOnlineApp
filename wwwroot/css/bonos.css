@@ -1,0 +1,49 @@
+/* Bonos en dólares */
+.pf-fresh { font-size: var(--fs-sm); color: var(--c-muted); margin: .25rem 0 0; }
+.bn-muted { color: var(--c-muted); font-size: var(--fs-sm); }
+.bn-sub { color: var(--c-muted); font-size: var(--fs-sm); margin: 0 0 .8rem; max-width: 60ch; }
+.bn-back { margin: 0 0 1rem; font-size: var(--fs-sm); }
+.bn-h-sub { font-size: .42em; color: var(--c-muted); font-weight: 600; font-stretch: 100%; letter-spacing: 0; margin-left: .4rem; }
+
+.bn-top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
+.bn-top h2, .bn-detail h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .25rem; }
+.bn-detail h2 small { color: var(--c-muted); font-weight: 400; font-size: var(--fs-xs); margin-left: .3rem; }
+@media (max-width: 991.98px) { .bn-top { grid-template-columns: 1fr; } }
+
+.bn-svg { width: 100%; height: auto; display: block; font-family: var(--ff); }
+.bn-svg .g { stroke: var(--c-line); stroke-width: 1; }
+.bn-svg .ax { fill: var(--c-muted); font-size: 11px; }
+.bn-svg .ln { fill: none; stroke-width: 2; opacity: .55; }
+.bn-svg .ln.al, .bn-legend .al { stroke: var(--p3); background: var(--p3); }
+.bn-svg .ln.gd, .bn-legend .gd { stroke: var(--p1); background: var(--p1); }
+.bn-svg .pt { stroke: var(--c-surface); stroke-width: 2; }
+.bn-svg .pt.al { fill: var(--p3); } .bn-svg .pt.gd { fill: var(--p1); }
+.bn-svg a:hover .pt { r: 7; }
+.bn-svg .lb { fill: var(--c-text); font-size: 10.5px; font-weight: 600; }
+.bn-legend { display: flex; gap: 1.2rem; list-style: none; padding: 0; margin: .4rem 0 0; font-size: var(--fs-xs); color: var(--c-muted); }
+.bn-legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.bn-legend i { width: 10px; height: 10px; border-radius: 50%; }
+.bn-pairs .table { margin-bottom: .6rem; font-size: var(--fs-sm); }
+
+.bn-table td, .bn-table th { white-space: nowrap; vertical-align: middle; }
+.bn-own { display: inline-block; margin-left: .4rem; font-size: var(--fs-xs); font-weight: 600; color: var(--c-accent); border: 1px solid color-mix(in srgb, var(--c-accent) 45%, transparent); border-radius: 99px; padding: 0 .45rem; }
+
+.bn-explain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.75rem; }
+.bn-explain h3 { font-size: .95rem; font-weight: 700; margin: 0 0 .3rem; }
+.bn-explain p { color: var(--c-muted); font-size: var(--fs-sm); margin: 0; }
+@media (max-width: 767.98px) { .bn-explain { grid-template-columns: 1fr; gap: 1rem; } }
+
+.bn-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 1rem; }
+@media (max-width: 575.98px) { .bn-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bn-detail { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+@media (max-width: 991.98px) { .bn-detail { grid-template-columns: 1fr; } }
+.bn-sim { display: grid; gap: .35rem; position: sticky; top: 1rem; }
+.bn-sim label { font-size: var(--fs-xs); color: var(--c-muted); margin-top: .4rem; }
+.bn-out { margin: .8rem 0 .3rem; display: grid; gap: .5rem; }
+.bn-out > div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--c-line); padding-bottom: .4rem; }
+.bn-out dt { font-weight: 500; color: var(--c-muted); font-size: var(--fs-sm); }
+.bn-out dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.bn-flows-wrap { max-height: 32rem; overflow: auto; border: 0; }
+.bn-flows-wrap thead th { position: sticky; top: 0; background: var(--c-surface); }
+.bn-yours { color: var(--c-accent); font-weight: 600; }
+.bn-svg a { text-decoration: none; }

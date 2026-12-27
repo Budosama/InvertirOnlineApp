@@ -397,3 +397,17 @@ body.estado-solo { display: grid; place-items: center; min-height: 100vh; paddin
 .page-foot { margin-top: 1rem; max-width: 95ch; font-size: var(--fs-xs); color: var(--c-muted); line-height: 1.6; }
 .page-actions { flex-wrap: wrap; }
 .pf-export { display: inline-flex; gap: .5rem; }
+
+/* Alertas de precio: contador en el menú y avisos */
+.rail-badge { margin-left: auto; min-width: 1.3rem; height: 1.3rem; padding: 0 .35rem; border-radius: 99px; background: var(--c-warn); color: #1b1300; font-size: .72rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.rail-badge[hidden] { display: none; }
+#clToasts { position: fixed; right: 1rem; bottom: 1rem; z-index: 2000; display: grid; gap: .6rem; width: min(24rem, calc(100vw - 2rem)); }
+.cl-toast { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .8rem; align-items: start; background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line-strong); border-left: 4px solid var(--c-warn); border-radius: var(--r-md); padding: .85rem 1rem; box-shadow: 0 10px 30px rgba(10, 20, 40, .18); animation: toastIn .25s ease-out; transition: opacity .5s, transform .5s; }
+.cl-toast.out { opacity: 0; transform: translateY(8px); }
+.cl-toast > i { color: var(--c-warn); margin-top: .2rem; }
+.cl-toast strong { display: block; font-size: .95rem; }
+.cl-toast p { margin: .15rem 0 .35rem; font-size: var(--fs-sm); color: var(--c-muted); }
+.cl-toast a { font-size: var(--fs-sm); font-weight: 600; }
+.cl-toast button { border: 0; background: none; color: var(--c-muted); font-size: 1.3rem; line-height: 1; padding: 0 .2rem; cursor: pointer; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .cl-toast { animation: none; transition: none; } }
